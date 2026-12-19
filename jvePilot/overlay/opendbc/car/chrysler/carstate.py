@@ -34,6 +34,13 @@ class CarState(CarStateBase):
     self._bh_params = None
     self._bh_frame = 0
     self._stop_seen = False
+    self.long_mode = False
+    self.long_enabled = False
+    self._btn_prev = {}
+    self._btn_edge = {}
+    self.gas_rpm = 0.0
+    self.torq_min = None
+    self.torq_max = None
 
   def update(self, can_parsers) -> structs.CarState:
     cp = can_parsers[Bus.pt]
@@ -97,63 +104,73 @@ class CarState(CarStateBase):
     self.acc_accelerating = self.das_3.get("ENGINE_TORQUE_REQUEST_MAX", 0) == 1
     self.acc_decelerating = self.das_3.get("ACC_DECEL_REQ", 0) == 1
     self.cruise_active_actual = self.das_3.get("ACC_ACTIVE", 0) == 1
+    self.long_mode = False
+    if self.CP.openpilotLongitudinalControl:
+      try:
+        if int(cp_cruise.vl["DAS_4"]["ACC_STATE"]) == 0:
+          self.long_mode = True
+      except Exception:
+        self.long_mode = False
+    if not self.long_mode:
+      self.long_enabled = False
     _stopped_gears = []
     for _name in ("park", "reverse", "neutral", "unknown"):
       if hasattr(structs.CarState.GearShifter, _name):
         _stopped_gears.append(getattr(structs.CarState.GearShifter, _name))
     self.forward_gear = ret.gearShifter not in tuple(_stopped_gears)
     wheels_stopped = ret.vEgo < 0.5 or ret.cruiseState.standstill
-    self._bh_frame = getattr(self, "_bh_frame", 0) + 1
-    if getattr(self, "_bh_params", None) is None or self._bh_frame % 50 == 0:
-      try:
-        from openpilot.common.params import Params
-        from opendbc.car.chrysler.values import CAR
-        if getattr(self, "_bh_params", None) is None:
-          self._bh_params = Params()
-        self._brake_hold_on = bool(self._bh_params.get_bool("BrakeHold")) and self.CP.carFingerprint in (
-          CAR.JEEP_GRAND_CHEROKEE, CAR.JEEP_GRAND_CHEROKEE_2019,
-          CAR.CHRYSLER_PACIFICA_2018, CAR.CHRYSLER_PACIFICA_2018_HYBRID,
-          CAR.CHRYSLER_PACIFICA_2019_HYBRID, CAR.CHRYSLER_PACIFICA_2020)
-      except Exception:
-        self._brake_hold_on = False
-    if getattr(self, "_hold_release", False):
-      if self.cruise_active_actual or ret.gasPressed or ret.brakePressed or not self.forward_gear or ret.vEgo > 1.0:
-        self._hold_release = False
-        self._stop_seen = False
-        self.brake_hold = False
-      else:
-        # Lead is leaving. Stay shown as on so it does not flash white, but
-        # do not command the brake. The controller is pressing resume.
-        self.brake_hold = False
-        ret.cruiseState.enabled = True
-        ret.cruiseState.available = True
-        ret.cruiseState.standstill = True
-        if ret.vEgo < 0.01:
-          ret.vEgo = 0.01
-          ret.vEgoRaw = 0.01
-        ret.standstill = False
-    elif self._brake_hold_on and self.cruise_active_actual and self.forward_gear and wheels_stopped and not ret.gasPressed and not ret.brakePressed:
-      self._stop_seen = True
-    if not getattr(self, "_hold_release", False):
-      if ret.gasPressed or ret.brakePressed or not self.forward_gear or ret.vEgo > 1.0:
-        self._stop_seen = False
-        self.brake_hold = False
-      elif self._brake_hold_on and self._stop_seen and wheels_stopped:
-        self.brake_hold = True
-      if self.brake_hold and self.forward_gear and ret.vEgo < 1.0:
-        ret.cruiseState.enabled = True
-        ret.cruiseState.available = True
-        ret.cruiseState.standstill = True
-        # 0.01 m/s is just above the 0.001 cutoff, so this is not a dead stop.
-        if ret.vEgo < 0.01:
-          ret.vEgo = 0.01
-          ret.vEgoRaw = 0.01
-        ret.standstill = False
+    if not self.long_mode:
+      self._bh_frame = getattr(self, "_bh_frame", 0) + 1
+      if getattr(self, "_bh_params", None) is None or self._bh_frame % 50 == 0:
+        try:
+          from openpilot.common.params import Params
+          from opendbc.car.chrysler.values import CAR
+          if getattr(self, "_bh_params", None) is None:
+            self._bh_params = Params()
+          self._brake_hold_on = bool(self._bh_params.get_bool("BrakeHold")) and self.CP.carFingerprint in (
+            CAR.JEEP_GRAND_CHEROKEE, CAR.JEEP_GRAND_CHEROKEE_2019,
+            CAR.CHRYSLER_PACIFICA_2018, CAR.CHRYSLER_PACIFICA_2018_HYBRID,
+            CAR.CHRYSLER_PACIFICA_2019_HYBRID, CAR.CHRYSLER_PACIFICA_2020)
+        except Exception:
+          self._brake_hold_on = False
+      if getattr(self, "_hold_release", False):
+        if self.cruise_active_actual or ret.gasPressed or ret.brakePressed or not self.forward_gear or ret.vEgo > 1.0:
+          self._hold_release = False
+          self._stop_seen = False
+          self.brake_hold = False
+        else:
+          self.brake_hold = False
+          ret.cruiseState.enabled = True
+          ret.cruiseState.available = True
+          ret.cruiseState.standstill = True
+          if ret.vEgo < 0.01:
+            ret.vEgo = 0.01
+            ret.vEgoRaw = 0.01
+          ret.standstill = False
+      elif self._brake_hold_on and self.cruise_active_actual and self.forward_gear and wheels_stopped and not ret.gasPressed and not ret.brakePressed:
+        self._stop_seen = True
+      if not getattr(self, "_hold_release", False):
+        if ret.gasPressed or ret.brakePressed or not self.forward_gear or ret.vEgo > 1.0:
+          self._stop_seen = False
+          self.brake_hold = False
+        elif self._brake_hold_on and self._stop_seen and wheels_stopped:
+          self.brake_hold = True
+        if self.brake_hold and self.forward_gear and ret.vEgo < 1.0:
+          ret.cruiseState.enabled = True
+          ret.cruiseState.available = True
+          ret.cruiseState.standstill = True
+          if ret.vEgo < 0.01:
+            ret.vEgo = 0.01
+            ret.vEgoRaw = 0.01
+          ret.standstill = False
+    if self.long_mode:
+      self._long_buttons(ret, cp)
     try:
       self.acc_cancel = cp.vl["CRUISE_BUTTONS"]["ACC_Cancel"] == 1
     except Exception:
       self.acc_cancel = False
-    ret.accFaulted = cp_cruise.vl["DAS_3"]["ACC_FAULTED"] != 0
+    if not self.long_mode:
+      ret.accFaulted = cp_cruise.vl["DAS_3"]["ACC_FAULTED"] != 0
 
     if self.CP.carFingerprint in RAM_CARS:
       # Auto High Beam isn't Located in this message on chrysler or jeep currently located in 729 message
@@ -187,8 +204,48 @@ class CarState(CarStateBase):
     self.button_counter = cp.vl["CRUISE_BUTTONS"]["COUNTER"]
 
     ret.buttonEvents = create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise})
+    if self.long_mode:
+      prev = self._btn_prev
+      for name, kind in (
+        ("accel", ButtonType.accelCruise),
+        ("decel", ButtonType.decelCruise),
+        ("resume", ButtonType.resumeCruise),
+        ("cancel", ButtonType.cancel),
+      ):
+        ret.buttonEvents.extend(create_button_events(prev.get(name, False), self._btn_edge.get(name, False), {True: kind}))
 
     return ret
+
+  def _long_buttons(self, ret, cp):
+    """SET starts the vision cruise. The Jeep's own cruise state is not used."""
+    try:
+      now = {
+        "accel": cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1,
+        "decel": cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1,
+        "resume": cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1,
+        "cancel": cp.vl["CRUISE_BUTTONS"]["ACC_Cancel"] == 1,
+      }
+    except Exception:
+      now = {"accel": False, "decel": False, "resume": False, "cancel": False}
+    prev = self._btn_prev
+    if (now["cancel"] and not prev.get("cancel")) or ret.brakePressed:
+      self.long_enabled = False
+    elif self.forward_gear and not ret.brakePressed and any(now[k] and not prev.get(k) for k in ("accel", "decel", "resume")):
+      self.long_enabled = True
+    self._btn_edge = prev
+    self._btn_prev = now
+    ret.cruiseState.available = True
+    ret.cruiseState.enabled = bool(self.long_enabled)
+    ret.cruiseState.nonAdaptive = False
+    ret.accFaulted = False
+    try:
+      self.gas_rpm = float(cp.vl["ECM_1"]["ENGINE_RPM"])
+      self.torq_min = float(cp.vl["ECM_TRQ"]["ENGINE_TORQ_MIN"])
+      self.torq_max = float(cp.vl["ECM_TRQ"]["ENGINE_TORQ_MAX"])
+    except Exception:
+      self.gas_rpm = 0.0
+      self.torq_min = None
+      self.torq_max = None
 
   def update_cusw(self, cp, cp_cam):
     ret = structs.CarState()

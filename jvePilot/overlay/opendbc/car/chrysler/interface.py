@@ -102,4 +102,10 @@ class CarInterface(CarInterfaceBase):
     if (0x62cc033 if candidate in CUSW_CARS else 0x2d0) in fingerprint[0]:
       ret.flags |= ChryslerFlags.HAS_BSM.value
 
+    # Longitudinal test. Off does not change this car. On is a reboot away,
+    # and only the Grand Cherokee. The Jeep's own cruise is not used for speed.
+    if jeep and _jve_bool("LongitudinalTesting"):
+      ret.openpilotLongitudinalControl = True
+      ret.pcmCruise = False
+
     return ret

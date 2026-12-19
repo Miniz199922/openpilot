@@ -97,6 +97,13 @@ class DeveloperLayout(Widget):
       callback=self._on_brake_hold,
     )
 
+    self._long_testing_toggle = toggle_item(
+      lambda: tr("Longitudinal testing mode"),
+      description=lambda: tr("Off is this car. On lets the vision do the speed. Reboot after you change it. Leave the Jeep cruise off, then press SET. Cancel or the brake turns it off."),
+      initial_state=self._params.get_bool("LongitudinalTesting"),
+      callback=self._on_long_testing,
+    )
+
     self._scroller = Scroller([
       self._adb_toggle,
       self._ssh_toggle,
@@ -107,6 +114,7 @@ class DeveloperLayout(Widget):
       self._alpha_long_toggle,
       self._ui_debug_toggle,
       self._brake_hold_toggle,
+      self._long_testing_toggle,
     ], line_separator=True, spacing=0)
 
     # Toggles should be not available to change in onroad state
@@ -156,6 +164,7 @@ class DeveloperLayout(Widget):
       ("AlphaLongitudinalEnabled", self._alpha_long_toggle),
       ("ShowDebugInfo", self._ui_debug_toggle),
       ("BrakeHold", self._brake_hold_toggle),
+      ("LongitudinalTesting", self._long_testing_toggle),
     ):
       item.action_item.set_state(self._params.get_bool(key))
 
@@ -166,6 +175,9 @@ class DeveloperLayout(Widget):
 
   def _on_brake_hold(self, state: bool):
     self._params.put_bool("BrakeHold", state, block=True)
+
+  def _on_long_testing(self, state: bool):
+    self._params.put_bool("LongitudinalTesting", state, block=True)
 
   def _on_enable_adb(self, state: bool):
     self._params.put_bool("AdbEnabled", state, block=True)

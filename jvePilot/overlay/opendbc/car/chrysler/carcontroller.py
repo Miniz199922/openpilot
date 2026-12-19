@@ -59,6 +59,8 @@ class CarController(CarControllerBase):
     self.last_das_3_counter = -1
     self._brake_hold_on = False
     self._bh_params = None
+    self._plan_sm = None
+    self._long_das_counter = -1
 
   def _calibration_done(self):
     """LKAS stays off only while 1.0 reports the camera is not calibrated."""
@@ -98,7 +100,7 @@ class CarController(CarControllerBase):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
 
-      elif CC.cruiseControl.resume and (CS.out.standstill or getattr(CS, "brake_hold", False) or getattr(CS, "_hold_release", False)):
+      elif CC.cruiseControl.resume and not getattr(CS, "long_mode", False) and (CS.out.standstill or getattr(CS, "brake_hold", False) or getattr(CS, "_hold_release", False)):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, resume=True))
 
@@ -156,6 +158,10 @@ class CarController(CarControllerBase):
       self._brake_hold(CC, CS, can_sends)
     except Exception:
       pass
+    try:
+      self._long_test(CC, CS, can_sends)
+    except Exception:
+      pass
 
     self.frame += 1
 
@@ -194,7 +200,7 @@ class CarController(CarControllerBase):
   def _brake_hold(self, CC, CS, can_sends):
     """Beta hold. Car state latches it and keeps cruise shown as on. This only
     sends the Jeep's own brake value after the Jeep has let go."""
-    if not self._brake_hold_enabled():
+    if not self._brake_hold_enabled() or getattr(CS, "long_enabled", False):
       CS.brake_hold = False
       return
     das = CS.das_3
@@ -245,3 +251,53 @@ class CarController(CarControllerBase):
       can_sends.append(chryslercan.das_3_command(
         self.packer, 2 if changed else 3, False, False, None, 2, False,
         self.brake_hold_decel, False, das))
+
+  def _long_test(self, CC, CS, can_sends):
+    """Vision speed, only after a reboot with the test switch on."""
+    if not getattr(CS, "long_mode", False) or not getattr(CS, "long_enabled", False):
+      return
+    if CS.out.gasPressed or CS.out.brakePressed:
+      return
+    das = CS.das_3
+    if not das or "COUNTER" not in das:
+      return
+    if self._plan_sm is None:
+      from cereal import messaging
+      self._plan_sm = messaging.SubMaster(["longitudinalPlan"])
+    self._plan_sm.update(0)
+    a_target = float(CC.actuators.accel)
+    v_target = float(CS.out.vEgo)
+    should_stop = False
+    if self._plan_sm.alive["longitudinalPlan"]:
+      plan = self._plan_sm["longitudinalPlan"]
+      should_stop = bool(plan.shouldStop)
+      speeds = list(plan.speeds)
+      if speeds:
+        v_target = float(speeds[0])
+    changed = das["COUNTER"] != self._long_das_counter
+    self._long_das_counter = das["COUNTER"]
+    offset = 2 if changed else 3
+    if should_stop or a_target < -0.15:
+      brake = a_target if not should_stop else min(-2.0, a_target)
+      brake = min(-0.2, max(-3.5, brake))
+      can_sends.append(chryslercan.das_3_command(
+        self.packer, offset, False, False, None, None, bool(should_stop and CS.out.vEgo < 0.5),
+        brake, False, das))
+      return
+    rpm = float(getattr(CS, "gas_rpm", 0.0) or 0.0)
+    t_min = getattr(CS, "torq_min", None)
+    t_max = getattr(CS, "torq_max", None)
+    if rpm < 400 or t_min is None or t_max is None or t_max <= t_min:
+      return
+    gears = (4.71, 3.14, 2.10, 1.67, 1.29, 1.00, 0.84, 0.67)
+    ratios = [g * 3.45 for g in gears]
+    speed = max(float(CS.out.vEgo), 1.0)
+    overall = rpm / max(speed / 2.26 * 60.0, 1.0)
+    gear = min(range(len(ratios)), key=lambda i: abs(ratios[i] - overall))
+    axle_rpm = max(rpm / ratios[gear], 50.0)
+    mass = float(self.CP.mass) if self.CP.mass else 1778.0
+    force = mass * max(a_target, 0.0) + (0.5 * 1.2 * 2.2 * speed * speed)
+    torque = (force * max(v_target, speed)) / axle_rpm
+    torque = max(float(t_min) + 1.0, min(float(t_max), torque))
+    can_sends.append(chryslercan.das_3_command(
+      self.packer, offset, CS.out.vEgo < 0.5, True, torque, None, False, None, False, das))
