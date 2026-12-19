@@ -98,7 +98,7 @@ class DeveloperLayout(Widget):
     )
 
     self._long_testing_toggle = toggle_item(
-      lambda: tr("Longitudinal testing mode"),
+      lambda: tr("Longitudinal testing mode (Jeep only)"),
       description=lambda: tr("Off is this car. On lets the vision do the speed. Reboot after you change it. Leave the Jeep cruise off, then press SET. Cancel or the brake turns it off."),
       initial_state=self._params.get_bool("LongitudinalTesting"),
       callback=self._on_long_testing,
