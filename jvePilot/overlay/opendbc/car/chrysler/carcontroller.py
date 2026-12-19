@@ -96,7 +96,7 @@ class CarController(CarControllerBase):
     if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0
 
-      if CC.cruiseControl.cancel:
+      if CC.cruiseControl.cancel or (self.CP.openpilotLongitudinalControl and CS.cruise_active_actual):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
 
@@ -104,7 +104,7 @@ class CarController(CarControllerBase):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, resume=True))
 
-      elif self.auto_enable_acc and self.frame < JVE_ACC_ON_FRAMES and not CS.out.cruiseState.available:
+      elif self.auto_enable_acc and not self.CP.openpilotLongitudinalControl and self.frame < JVE_ACC_ON_FRAMES and not CS.out.cruiseState.available:
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
       elif CS.out.cruiseState.available:
@@ -256,7 +256,7 @@ class CarController(CarControllerBase):
     """Vision speed, only after a reboot with the test switch on."""
     if not getattr(CS, "long_mode", False) or not getattr(CS, "long_enabled", False):
       return
-    if CS.out.gasPressed or CS.out.brakePressed:
+    if CS.cruise_active_actual or CS.out.gasPressed or CS.out.brakePressed:
       return
     das = CS.das_3
     if not das or "COUNTER" not in das:
