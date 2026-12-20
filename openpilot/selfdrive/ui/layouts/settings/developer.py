@@ -102,6 +102,12 @@ class DeveloperLayout(Widget):
       initial_state=self._params.get_bool("PathChime"),
       callback=self._on_path_chime,
     )
+    self._reverse_camera_toggle = toggle_item(
+      lambda: tr("Driver camera in reverse"),
+      description=lambda: tr("Shows the driver camera while the car is in reverse. Off keeps the road camera."),
+      initial_state=self._params.get_bool("ReverseCamera"),
+      callback=self._on_reverse_camera,
+    )
 
     self._scroller = Scroller([
       self._adb_toggle,
@@ -114,6 +120,7 @@ class DeveloperLayout(Widget):
       self._ui_debug_toggle,
       self._brake_hold_toggle,
       self._path_chime_toggle,
+      self._reverse_camera_toggle,
     ], line_separator=True, spacing=0)
 
     # Toggles should be not available to change in onroad state
@@ -164,6 +171,7 @@ class DeveloperLayout(Widget):
       ("ShowDebugInfo", self._ui_debug_toggle),
       ("BrakeHold", self._brake_hold_toggle),
       ("PathChime", self._path_chime_toggle),
+      ("ReverseCamera", self._reverse_camera_toggle),
     ):
       item.action_item.set_state(self._params.get_bool(key))
 
@@ -177,6 +185,9 @@ class DeveloperLayout(Widget):
 
   def _on_path_chime(self, state: bool):
     self._params.put_bool("PathChime", state, block=True)
+
+  def _on_reverse_camera(self, state: bool):
+    self._params.put_bool("ReverseCamera", state, block=True)
 
   def _on_enable_adb(self, state: bool):
     self._params.put_bool("AdbEnabled", state, block=True)

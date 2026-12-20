@@ -17,6 +17,7 @@ OpState = log.SelfdriveState.OpenpilotState
 CALIBRATED = log.ExtrinsicsCalibration.Status.calibrated
 NARROW_ROAD_CAM = VisionStreamType.VISION_STREAM_NARROW_ROAD
 WIDE_CAM = VisionStreamType.VISION_STREAM_WIDE_ROAD
+DRIVER_CAM = VisionStreamType.VISION_STREAM_CABIN
 DEFAULT_DEVICE_CAMERA = DEVICE_CAMERAS["tici", "ar0231"]
 
 BORDER_COLORS = {
@@ -47,6 +48,9 @@ class AugmentedRoadView(CameraView):
     self._hud_renderer = HudRenderer()
     self.alert_renderer = AlertRenderer()
     self.driver_state_renderer = DriverStateRenderer()
+    self._rev_params = None
+    self._rev_on = False
+    self._rev_checks = 0
 
   def _render(self, rect):
     # Only render when system is started to avoid invalid data access
@@ -79,10 +83,13 @@ class AugmentedRoadView(CameraView):
     super()._render(self._content_rect)
 
     # Draw all UI overlays
-    self.model_renderer.render(self._content_rect)
+    showing_driver = self.stream_type == DRIVER_CAM
+    if not showing_driver:
+      self.model_renderer.render(self._content_rect)
     self._hud_renderer.render(self._content_rect)
     self.alert_renderer.render(self._content_rect)
-    self.driver_state_renderer.render(self._content_rect)
+    if not showing_driver:
+      self.driver_state_renderer.render(self._content_rect)
 
     # Custom UI extension point - add custom overlays here
     # Use self._content_rect for positioning within camera bounds
@@ -109,8 +116,27 @@ class AugmentedRoadView(CameraView):
                                rect.width - 2 * UI_BORDER_SIZE, rect.height - 2 * UI_BORDER_SIZE)
     rl.draw_rectangle_rounded_lines_ex(border_rect, border_roundness, 10, UI_BORDER_SIZE, border_color)
 
+  def _reverse_camera_on(self) -> bool:
+    self._rev_checks += 1
+    if self._rev_params is None or self._rev_checks % 20 == 0:
+      try:
+        from openpilot.common.params import Params
+        if self._rev_params is None:
+          self._rev_params = Params()
+        self._rev_on = self._rev_params.get_bool("ReverseCamera")
+      except Exception:
+        self._rev_on = False
+    return self._rev_on
+
   def _switch_stream_if_needed(self, sm):
-    if sm['carParams'].openpilotLongitudinalControl and WIDE_CAM in self.available_streams:
+    reverse = False
+    try:
+      reverse = sm['carState'].gearShifter == log.CarState.GearShifter.reverse
+    except Exception:
+      reverse = False
+    if self._reverse_camera_on() and reverse and (not self.available_streams or DRIVER_CAM in self.available_streams):
+      target = DRIVER_CAM
+    elif sm['carParams'].openpilotLongitudinalControl and WIDE_CAM in self.available_streams:
       v_ego = sm['carState'].vEgo
       if v_ego < WIDE_CAM_MAX_SPEED:
         target = WIDE_CAM

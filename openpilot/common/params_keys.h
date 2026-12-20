@@ -18,6 +18,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"BrakeHold", {PERSISTENT, BOOL}},
     {"PathChime", {PERSISTENT, BOOL}},
     {"PathChimeTick", {CLEAR_ON_MANAGER_START, INT, "0"}},
+    {"ReverseCamera", {PERSISTENT, BOOL}},
     {"BootCount", {PERSISTENT, INT}},
     {"CalibrationParams", {PERSISTENT, BYTES}},
     {"CameraDebugExpGain", {CLEAR_ON_MANAGER_START, STRING}},
