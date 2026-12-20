@@ -12,7 +12,14 @@ Install: see [APPLY.md](APPLY.md).
 - The wheel stays light when you are parked, in reverse, or making a slow parking turn.
 - Speed is still your car's own cruise. This build does not take over the gas and brake.
 - A red line shows beside the green path when a car is in your blind spot. It is the same length as the green path and sits next to it, not on top of it. Left is the left side. Right is the right side.
-- The road name shows at the bottom once that area's map has been downloaded. It stays after the internet drops. A new area with no signal stays blank. In Developer, Download this county street name data saves the whole county while you have internet.
+- When cruise is slowing for a car ahead, the path shifts from green toward red.
+
+## On the screen
+
+- The road name sits at the bottom in plain white text. It needs the map for that road. After the map is saved, the name still shows with no signal. A new area with no signal stays blank.
+- In Developer, **Download this county street name data** saves the streets for the county you are in. The button says Working, then Saving, then Saved. If the county site does not answer, it saves about 12 miles around the car instead. No map means the comma's map service did not answer.
+- In Developer, **Driver camera in reverse** shows the camera that faces you while the car is in reverse. The Reverse Gear message is hidden on that view. Off keeps the road camera.
+- In Developer, **Chime when the path lengthens** plays the comma's engage chime once when you are stopped and the short path stretches out. It also sounds if the car ahead pulls away. Off does nothing.
 
 ## White Panda
 
