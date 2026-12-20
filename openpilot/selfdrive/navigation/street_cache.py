@@ -8,7 +8,7 @@ import requests
 from openpilot.common.hardware import PC
 from openpilot.common.hardware.hw import Paths
 
-MAX_DISTANCE_M = 40.0
+MAX_DISTANCE_M = 20.0
 MAX_PIECES = 120000
 _cache = None
 _mtime = None
