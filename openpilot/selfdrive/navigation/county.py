@@ -44,13 +44,21 @@ def _set(button: str, detail: str) -> None:
     _detail = detail
 
 
-def _gps(sm):
-  """A recent fix, including one from the last minute while parked in settings."""
-  import time
+def _position(sm):
+  """A recent non-zero position. Does not require the hasFix flag."""
   now = time.monotonic()
-  sources = [name for name in ("gpsLocationExternal", "gpsLocation")
-             if sm.valid[name] and sm[name].hasFix and 0 <= now - sm.recv_time[name] < 60]
-  return max(sources, key=lambda name: sm.logMonoTime[name]) if sources else None
+  best = None
+  best_time = -1
+  for name in ("gpsLocationExternal", "gpsLocation"):
+    if sm.recv_frame[name] == 0 or now - sm.recv_time[name] > 30:
+      continue
+    gps = sm[name]
+    if abs(float(gps.latitude)) < 0.01 and abs(float(gps.longitude)) < 0.01:
+      continue
+    if sm.logMonoTime[name] > best_time:
+      best = gps
+      best_time = sm.logMonoTime[name]
+  return best
 
 
 def _county_box(latitude: float, longitude: float):
@@ -119,20 +127,19 @@ def _tiles(south: float, north: float, west: float, east: float, zoom: int) -> l
 def _run() -> None:
   global _running
   try:
-    _set("Working", "Finding the county from GPS.")
-    from openpilot.selfdrive.ui.ui_state import ui_state
-
-    source = None
-    for _ in range(90):
-      source = _gps(ui_state.sm)
-      if source is not None:
+    _set("Working", "Waiting for a satellite fix.")
+    import openpilot.cereal.messaging as messaging
+    gps_sm = messaging.SubMaster(["gpsLocation", "gpsLocationExternal"])
+    gps = None
+    for _ in range(180):
+      gps_sm.update(1000)
+      gps = _position(gps_sm)
+      if gps is not None:
         break
-      _set("No GPS", "Waiting for GPS. It will start on its own once there is a fix.")
-      time.sleep(2)
-    if source is None:
-      _set("No GPS", "Still no GPS. Press the button again outside, with a view of the sky.")
+      _set("No GPS", "Waiting for satellites. Wi-Fi location does not count. Park with a view of the sky.")
+    if gps is None:
+      _set("No GPS", "Still no satellite fix. Park outside and press the button again.")
       return
-    gps = ui_state.sm[source]
     name, south, north, west, east = _area(float(gps.latitude), float(gps.longitude))
     tiles = _tiles(south, north, west, east, ZOOM)
     if not tiles or len(tiles) > MAX_TILES:
