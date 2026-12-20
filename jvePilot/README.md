@@ -12,7 +12,7 @@ Install: see [APPLY.md](APPLY.md).
 - The wheel stays light when you are parked, in reverse, or making a slow parking turn.
 - Speed is still your car's own cruise. This build does not take over the gas and brake.
 - A red line shows beside the green path when a car is in your blind spot. It is the same length as the green path and sits next to it, not on top of it. Left is the left side. Right is the right side.
-- The road name shows at the bottom once that area's map has been downloaded. It stays after the internet drops. A new area with no signal stays blank. In Developer, Download this county saves the whole county while you have internet.
+- The road name shows at the bottom once that area's map has been downloaded. It stays after the internet drops. A new area with no signal stays blank. In Developer, Download this county street name data saves the whole county while you have internet.
 
 ## White Panda
 

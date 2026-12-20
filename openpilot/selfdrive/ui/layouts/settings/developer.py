@@ -110,7 +110,7 @@ class DeveloperLayout(Widget):
       callback=self._on_reverse_camera,
     )
     self._county_button = button_item(
-      lambda: tr("Download this county"),
+      lambda: tr("Download this county street name data"),
       county_button,
       description=county_detail,
       callback=self._on_county,
@@ -198,12 +198,7 @@ class DeveloperLayout(Widget):
     self._params.put_bool("ReverseCamera", state, block=True)
 
   def _on_county(self):
-    def confirm_callback(result: DialogResult):
-      if result == DialogResult.CONFIRM:
-        start_county_download()
-
-    content = tr("Save every road in the county you are in? This needs internet and can take a while.")
-    gui_app.push_widget(ConfirmDialog(content, tr("Download"), callback=confirm_callback))
+    start_county_download()
 
   def _on_enable_adb(self, state: bool):
     self._params.put_bool("AdbEnabled", state, block=True)

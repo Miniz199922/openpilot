@@ -128,13 +128,18 @@ class AugmentedRoadView(CameraView):
         self._rev_on = False
     return self._rev_on
 
-  def _switch_stream_if_needed(self, sm):
-    reverse = False
+  def _in_reverse(self, sm) -> bool:
     try:
-      reverse = sm['carState'].gearShifter == log.CarState.GearShifter.reverse
+      gear = sm['carState'].gearShifter
+      raw = getattr(gear, "raw", gear)
+      if int(raw) == 4:
+        return True
+      return str(gear).rsplit(".", 1)[-1].lower() == "reverse"
     except Exception:
-      reverse = False
-    if self._reverse_camera_on() and reverse and (not self.available_streams or DRIVER_CAM in self.available_streams):
+      return False
+
+  def _switch_stream_if_needed(self, sm):
+    if self._reverse_camera_on() and self._in_reverse(sm):
       target = DRIVER_CAM
     elif sm['carParams'].openpilotLongitudinalControl and WIDE_CAM in self.available_streams:
       v_ego = sm['carState'].vEgo

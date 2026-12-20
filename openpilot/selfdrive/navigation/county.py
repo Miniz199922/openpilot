@@ -11,7 +11,7 @@ from openpilot.selfdrive.navigation.tiles import RemoteTiles
 MAX_TILES = 4000
 _lock = threading.Lock()
 _button = "Download"
-_detail = "Saves the county you are in. Needs internet and GPS. A very large county is skipped."
+_detail = "Saves the street names for the county you are in. Needs internet and GPS. A very large county is skipped."
 _running = False
 
 
@@ -26,11 +26,13 @@ def county_detail() -> str:
 
 
 def start_county_download() -> None:
-  global _running
+  global _running, _button, _detail
   with _lock:
     if _running:
       return
     _running = True
+    _button = "Working"
+    _detail = "Finding the county from GPS."
   threading.Thread(target=_run, name="county_download", daemon=True).start()
 
 
@@ -39,6 +41,15 @@ def _set(button: str, detail: str) -> None:
   with _lock:
     _button = button
     _detail = detail
+
+
+def _gps(sm):
+  """A recent fix, including one from the last minute while parked in settings."""
+  import time
+  now = time.monotonic()
+  sources = [name for name in ("gpsLocationExternal", "gpsLocation")
+             if sm.valid[name] and sm[name].hasFix and 0 <= now - sm.recv_time[name] < 60]
+  return max(sources, key=lambda name: sm.logMonoTime[name]) if sources else None
 
 
 def _tiles(south: float, north: float, west: float, east: float, zoom: int) -> list[tuple[int, int, int]]:
@@ -60,12 +71,11 @@ def _run() -> None:
   global _running
   try:
     _set("Working", "Finding the county from GPS.")
-    from openpilot.selfdrive.navigation.helpers import latest_gps_source
     from openpilot.selfdrive.ui.ui_state import ui_state
 
-    source = latest_gps_source(ui_state.sm)
+    source = _gps(ui_state.sm)
     if source is None:
-      _set("Download", "No GPS yet. Try again where the sky is open.")
+      _set("No GPS", "No GPS yet. Try again where the sky is open.")
       return
     gps = ui_state.sm[source]
     reply = requests.get(
@@ -78,14 +88,14 @@ def _run() -> None:
     payload = reply.json()
     box = payload.get("boundingbox") or []
     if len(box) != 4:
-      _set("Download", "Could not find the county. Try again with internet.")
+      _set("Failed", "Could not find the county. Try again with internet.")
       return
     south, north, west, east = (float(value) for value in box)
     address = payload.get("address") or {}
     name = address.get("county") or address.get("state") or "this area"
     tiles = _tiles(south, north, west, east, ZOOM)
     if not tiles or len(tiles) > MAX_TILES:
-      _set("Download", f"{name} is too big to save. Drive the roads instead and they will download as you go.")
+      _set("Too big", f"{name} is too big to save. Drive the roads instead and they will download as you go.")
       return
     _set("Saving", f"Saving {name}.")
     archive = PMTiles(RemoteTiles())
@@ -99,7 +109,7 @@ def _run() -> None:
       archive.close()
     _set("Saved", f"Saved {name}. Those roads keep their names with no signal.")
   except Exception:
-    _set("Download", "The download did not finish. Check the internet and try again.")
+    _set("Failed", "The download did not finish. Check the internet and try again.")
   finally:
     with _lock:
       _running = False
