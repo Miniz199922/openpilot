@@ -1,5 +1,6 @@
-"""Street names saved on the device, used when the comma map service does not answer."""
+"""Street names saved on the device, used with no signal."""
 import math
+import time
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,7 @@ from openpilot.common.hardware import PC
 from openpilot.common.hardware.hw import Paths
 
 MAX_DISTANCE_M = 20.0
-MAX_PIECES = 120000
+MAX_PIECES = 400000
 _cache = None
 _mtime = None
 
@@ -59,8 +60,11 @@ def _load():
   ends = saved["ends"]
   names = saved["names"]
   grid: dict[tuple[int, int], list[int]] = {}
+  # Yield while the big file is opened so the camera can keep drawing.
   for index, (lat, lon) in enumerate(starts):
     grid.setdefault((int(lat * 100), int(lon * 100)), []).append(index)
+    if index and index % 20000 == 0:
+      time.sleep(0.01)
   _cache = (starts, ends, names, grid)
   _mtime = mtime
   return _cache
@@ -99,6 +103,7 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
           break
     if len(names) >= MAX_PIECES:
       break
+    time.sleep(0.2)
   if not names:
     return 0
   np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
@@ -159,7 +164,7 @@ def _tiger_ways(south: float, north: float, west: float, east: float):
   return ways
 
 
-def _boxes(south: float, north: float, west: float, east: float, step: float = 0.12):
+def _boxes(south: float, north: float, west: float, east: float, step: float = 0.05):
   lat = south
   while lat < north - 1e-6:
     lon = west
@@ -176,14 +181,18 @@ def _ways(south: float, north: float, west: float, east: float):
   query = f'[out:json][timeout:25];way["highway"]["name"]({south},{west},{north},{east});out geom;'
   last_error = None
   for url in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
-    try:
-      reply = requests.post(url, data={"data": query}, headers={"User-Agent": "jvePilot/1.0"}, timeout=50)
-      reply.raise_for_status()
-      elements = reply.json().get("elements") or []
+    for _ in range(2):
+      try:
+        reply = requests.post(url, data={"data": query}, headers={"User-Agent": "jvePilot/1.0"}, timeout=50)
+        reply.raise_for_status()
+        elements = reply.json().get("elements") or []
+        break
+      except Exception as error:
+        last_error = error
+        elements = None
+        time.sleep(1)
+    if elements is not None:
       break
-    except Exception as error:
-      last_error = error
-      elements = None
   if elements is None:
     raise last_error or OSError("street download failed")
   ways = []
