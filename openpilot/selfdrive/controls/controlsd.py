@@ -28,6 +28,16 @@ LaneChangeDirection = log.LaneChangeDirection
 
 ACTUATOR_FIELDS = tuple(car.CarControl.Actuators.schema.fields.keys())
 
+# Pacifica EPS blocks LKAS under 39 unless a speed is set. Always-on should
+# still steer there, same as the Jeep. The white panda does the speed lie.
+_PACIFICA_ALWAYS = {
+  "CHRYSLER_PACIFICA_2018",
+  "CHRYSLER_PACIFICA_2018_HYBRID",
+  "CHRYSLER_PACIFICA_2019_HYBRID",
+  "CHRYSLER_PACIFICA_2020",
+}
+_PACIFICA_LIE_SPEED = 17.5  # m/s, 39 mph
+
 
 class Controls:
   def __init__(self) -> None:
@@ -105,8 +115,17 @@ class Controls:
     acc_on = ((bool(CS.cruiseState.available) or hold_lat)
               and CS.gearShifter == car.CarState.GearShifter.drive
               and not CS.seatbeltUnlatched)
+    # Pacifica under 39: always-on steers in Drive even if no speed is set.
+    # The white panda lies about speed so the EPS accepts the torque.
+    pacifica_always = (
+      self.CP.carFingerprint in _PACIFICA_ALWAYS
+      and CS.gearShifter == car.CarState.GearShifter.drive
+      and not CS.seatbeltUnlatched
+      and CS.vEgo < _PACIFICA_LIE_SPEED
+      and not standstill
+    )
     steer_blocked = CS.steerFaultPermanent or (CS.steerFaultTemporary and not hold_lat)
-    CC.latActive = (self.sm['selfdriveState'].active or acc_on) and not steer_blocked and \
+    CC.latActive = (self.sm['selfdriveState'].active or acc_on or pacifica_always) and not steer_blocked and \
                    (not standstill or self.CP.steerAtStandstill)
     CC.longActive = CC.enabled and not any(e.overrideLongitudinal for e in self.sm['onroadEvents']) and self.CP.openpilotLongitudinalControl
 
