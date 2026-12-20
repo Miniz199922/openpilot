@@ -129,6 +129,42 @@ def _tiles(south: float, north: float, west: float, east: float, zoom: int) -> l
   return [(zoom, x, y) for y in range(top, bottom + 1) for x in range(left, right + 1)]
 
 
+def _save_comma_map(tiles, name: str) -> bool:
+  try:
+    archive = PMTiles(RemoteTiles())
+  except Exception:
+    return False
+  saved = 0
+  try:
+    step = 40
+    for start in range(0, len(tiles), step):
+      try:
+        archive.prefetch(tiles[start:start + step])
+        saved = min(start + step, len(tiles))
+      except Exception:
+        break
+      _set("Saving", f"Saving {name}. {saved} of {len(tiles)}.")
+  finally:
+    archive.close()
+  if saved == 0:
+    return False
+  _set("Saved", f"Saved {name}. {saved} of {len(tiles)}. Those roads keep their names with no signal.")
+  return True
+
+
+def _save_public_map(south: float, north: float, west: float, east: float, name: str) -> bool:
+  from openpilot.selfdrive.navigation.street_cache import download_area
+
+  def progress(done: int, total: int) -> None:
+    _set("Saving", f"Saving {name} from the public map. {done} of {total}.")
+
+  saved = download_area(south, north, west, east, progress)
+  if saved <= 0:
+    return False
+  _set("Saved", f"Saved {name}. Those roads keep their names with no signal.")
+  return True
+
+
 def _run() -> None:
   global _running
   try:
@@ -154,27 +190,9 @@ def _run() -> None:
       _set("Failed", "Could not build the map area from this GPS fix.")
       return
     _set("Saving", f"Saving {name}.")
-    try:
-      archive = PMTiles(RemoteTiles())
-    except Exception:
-      _set("No map", "The map service did not answer. Check the internet and press the button again.")
+    if not _save_comma_map(tiles, name) and not _save_public_map(south, north, west, east, name):
+      _set("No map", "Neither map answered. Check the internet and press the button again.")
       return
-    saved = 0
-    try:
-      step = 40
-      for start in range(0, len(tiles), step):
-        try:
-          archive.prefetch(tiles[start:start + step])
-          saved = min(start + step, len(tiles))
-        except Exception:
-          break
-        _set("Saving", f"Saving {name}. {saved} of {len(tiles)}.")
-    finally:
-      archive.close()
-    if saved == 0:
-      _set("No map", "The map service did not answer. Check the internet and press the button again.")
-      return
-    _set("Saved", f"Saved {name}. {saved} of {len(tiles)}. Those roads keep their names with no signal.")
   except Exception:
     _set("Failed", "The download did not finish. Check the internet and try again.")
   finally:

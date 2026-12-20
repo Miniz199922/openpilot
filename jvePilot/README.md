@@ -17,7 +17,7 @@ Install: see [APPLY.md](APPLY.md).
 ## On the screen
 
 - The road name sits at the bottom in plain white text. It needs the map for that road. After the map is saved, the name still shows with no signal. A new area with no signal stays blank.
-- In Developer, **Download this county street name data** saves the streets for the county you are in. The button says Working, then Saving, then Saved. If the county site does not answer, it saves about 12 miles around the car instead. No map means the comma's map service did not answer.
+- In Developer, **Download this county street name data** saves the streets for the county you are in. The button says Working, then Saving, then Saved. If the county site does not answer, it saves about 12 miles around the car instead. If the comma map does not answer, it uses the public map. The receiver only turns on while this download is running, and the car does not have to be started.
 - In Developer, **Driver camera in reverse** shows the camera that faces you while the car is in reverse. The Reverse Gear message is hidden on that view. Off keeps the road camera.
 - In Developer, **Chime when the path lengthens** plays the comma's engage chime once when you are stopped and the short path stretches out. It also sounds if the car ahead pulls away. Off does nothing.
 

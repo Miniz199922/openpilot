@@ -1,0 +1,126 @@
+"""Street names saved on the device, used when the comma map service does not answer."""
+import math
+from pathlib import Path
+
+import numpy as np
+import requests
+
+from openpilot.common.hardware import PC
+from openpilot.common.hardware.hw import Paths
+
+MAX_DISTANCE_M = 40.0
+_cache = None
+_mtime = None
+
+
+def cache_path() -> Path:
+  root = Path(Paths.comma_home() if PC else "/data") / "navigation"
+  root.mkdir(parents=True, exist_ok=True)
+  return root / "street_names.npz"
+
+
+def nearest_name(longitude: float, latitude: float) -> str:
+  data = _load()
+  if data is None:
+    return ""
+  starts, ends, names, grid = data
+  cell = (int(latitude * 100), int(longitude * 100))
+  best_distance = MAX_DISTANCE_M + 1.0
+  best = ""
+  point = np.array([latitude, longitude])
+  scale = np.array([111320.0, 111320.0 * math.cos(math.radians(latitude))])
+  for dy in (-1, 0, 1):
+    for dx in (-1, 0, 1):
+      for index in grid.get((cell[0] + dy, cell[1] + dx), ()):
+        start = starts[index]
+        end = ends[index]
+        span = end - start
+        length = float(span @ span) or 1e-18
+        along = min(1.0, max(0.0, float((point - start) @ span) / length))
+        nearest = start + along * span
+        distance = float(np.linalg.norm((point - nearest) * scale))
+        if distance < best_distance:
+          best_distance = distance
+          best = str(names[index])
+  return best if best_distance <= MAX_DISTANCE_M else ""
+
+
+def _load():
+  global _cache, _mtime
+  path = cache_path()
+  if not path.exists():
+    return None
+  mtime = path.stat().st_mtime
+  if _cache is not None and _mtime == mtime:
+    return _cache
+  saved = np.load(path, allow_pickle=True)
+  starts = saved["starts"]
+  ends = saved["ends"]
+  names = saved["names"]
+  grid: dict[tuple[int, int], list[int]] = {}
+  for index, (lat, lon) in enumerate(starts):
+    grid.setdefault((int(lat * 100), int(lon * 100)), []).append(index)
+  _cache = (starts, ends, names, grid)
+  _mtime = mtime
+  return _cache
+
+
+def download_area(south: float, north: float, west: float, east: float, on_progress) -> int:
+  """Save named streets in the box. Returns how many street pieces were saved."""
+  boxes = list(_boxes(south, north, west, east))
+  starts: list[tuple[float, float]] = []
+  ends: list[tuple[float, float]] = []
+  names: list[str] = []
+  for index, box in enumerate(boxes, start=1):
+    on_progress(index, len(boxes))
+    try:
+      ways = _ways(*box)
+    except Exception:
+      continue
+    for name, points in ways:
+      for first, second in zip(points, points[1:]):
+        starts.append(first)
+        ends.append(second)
+        names.append(name)
+  if not names:
+    return 0
+  path = cache_path()
+  np.savez_compressed(path, starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
+  return len(names)
+
+
+def _boxes(south: float, north: float, west: float, east: float, step: float = 0.12):
+  lat = south
+  while lat < north - 1e-6:
+    lon = west
+    next_lat = min(lat + step, north)
+    while lon < east - 1e-6:
+      next_lon = min(lon + step, east)
+      yield lat, next_lat, lon, next_lon
+      lon = next_lon
+    lat = next_lat
+
+
+def _ways(south: float, north: float, west: float, east: float):
+  query = f'[out:json][timeout:25];way["highway"]["name"]({south},{west},{north},{east});out geom;'
+  last_error = None
+  for url in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
+    try:
+      reply = requests.post(url, data={"data": query}, timeout=50)
+      reply.raise_for_status()
+      elements = reply.json().get("elements") or []
+      break
+    except Exception as error:
+      last_error = error
+      elements = None
+  if elements is None:
+    raise last_error or OSError("street download failed")
+  ways = []
+  for element in elements:
+    name = (element.get("tags") or {}).get("name")
+    geometry = element.get("geometry") or []
+    if not name or len(geometry) < 2:
+      continue
+    points = [(float(point["lat"]), float(point["lon"])) for point in geometry]
+    ways.append((str(name), points))
+  return ways

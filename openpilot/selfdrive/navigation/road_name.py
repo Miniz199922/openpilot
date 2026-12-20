@@ -42,9 +42,12 @@ def _loop() -> None:
       source = latest_gps_source(ui_state.sm)
       if source is not None:
         gps = ui_state.sm[source]
-        if reader is None:
-          reader = _Reader()
-        found = reader.lookup(float(gps.longitude), float(gps.latitude))
+        from openpilot.selfdrive.navigation.street_cache import nearest_name
+        found = nearest_name(float(gps.longitude), float(gps.latitude))
+        if not found:
+          if reader is None:
+            reader = _Reader()
+          found = reader.lookup(float(gps.longitude), float(gps.latitude))
         with _lock:
           _name = found
     except Exception:
