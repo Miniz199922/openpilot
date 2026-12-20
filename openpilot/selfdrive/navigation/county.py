@@ -10,6 +10,7 @@ from openpilot.selfdrive.navigation.road_name import ZOOM
 from openpilot.selfdrive.navigation.tiles import RemoteTiles
 
 MAX_TILES = 4000
+NEARBY_MILES = 25.0
 _lock = threading.Lock()
 _button = "Download"
 _detail = "Saves the street names for the county you are in, including local streets. Needs internet and GPS. A very large county is skipped."
@@ -97,11 +98,10 @@ def _county_box(latitude: float, longitude: float):
 
 
 def _nearby_box(latitude: float, longitude: float):
-  """About 12 miles each way. Used when the county bounds cannot be looked up."""
-  miles = 12.0
-  north_south = miles / 69.0
-  east_west = miles / max(10.0, 69.0 * math.cos(math.radians(latitude)))
-  return "12 miles around you", latitude - north_south, latitude + north_south, longitude - east_west, longitude + east_west
+  """About 25 miles each way. Used when the county bounds cannot be looked up."""
+  north_south = NEARBY_MILES / 69.0
+  east_west = NEARBY_MILES / max(10.0, 69.0 * math.cos(math.radians(latitude)))
+  return f"{int(NEARBY_MILES)} miles around you", latitude - north_south, latitude + north_south, longitude - east_west, longitude + east_west
 
 
 def _area(latitude: float, longitude: float):
@@ -156,7 +156,7 @@ def _save_public_map(south: float, north: float, west: float, east: float, name:
   from openpilot.selfdrive.navigation.street_cache import download_area
 
   _set("Saving public", f"Saving {name}, including local streets.")
-  if (north - south) > 0.5 or (east - west) > 0.5:
+  if (north - south) > 0.8 or (east - west) > 0.8:
     name, south, north, west, east = _nearby_box((south + north) / 2, (west + east) / 2)
 
   def progress(done: int, total: int) -> None:
