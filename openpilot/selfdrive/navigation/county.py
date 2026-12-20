@@ -53,12 +53,60 @@ def _gps(sm):
   return max(sources, key=lambda name: sm.logMonoTime[name]) if sources else None
 
 
+def _county_box(latitude: float, longitude: float):
+  """US county name and bounds. None if the lookup does not answer."""
+  reply = requests.get(
+    "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query",
+    params={
+      "geometry": f"{longitude},{latitude}",
+      "geometryType": "esriGeometryPoint",
+      "inSR": "4326",
+      "spatialRel": "esriSpatialRelIntersects",
+      "outFields": "NAME,BASENAME",
+      "returnGeometry": "false",
+      "returnExtent": "true",
+      "f": "json",
+    },
+    timeout=25,
+  )
+  reply.raise_for_status()
+  payload = reply.json()
+  features = payload.get("features") or []
+  if not features:
+    return None
+  feature = features[0]
+  extent = feature.get("extent") or {}
+  if not {"xmin", "ymin", "xmax", "ymax"} <= set(extent):
+    return None
+  attrs = feature.get("attributes") or {}
+  name = attrs.get("NAME") or attrs.get("BASENAME") or "this county"
+  return str(name), float(extent["ymin"]), float(extent["ymax"]), float(extent["xmin"]), float(extent["xmax"])
+
+
+def _nearby_box(latitude: float, longitude: float):
+  """About 12 miles each way. Used when the county bounds cannot be looked up."""
+  miles = 12.0
+  north_south = miles / 69.0
+  east_west = miles / max(10.0, 69.0 * math.cos(math.radians(latitude)))
+  return "12 miles around you", latitude - north_south, latitude + north_south, longitude - east_west, longitude + east_west
+
+
+def _area(latitude: float, longitude: float):
+  try:
+    found = _county_box(latitude, longitude)
+    if found is not None:
+      return found
+  except Exception:
+    pass
+  return _nearby_box(latitude, longitude)
+
+
 def _tiles(south: float, north: float, west: float, east: float, zoom: int) -> list[tuple[int, int, int]]:
   count = 1 << zoom
 
-  def point(longitude: float, latitude: float) -> tuple[int, int]:
-    x = int((longitude + 180.0) / 360.0 * count) % count
-    y_norm = (1.0 - math.asinh(math.tan(math.radians(latitude))) / math.pi) / 2.0
+  def point(lon: float, lat: float) -> tuple[int, int]:
+    x = int((lon + 180.0) / 360.0 * count) % count
+    y_norm = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0
     return x, min(count - 1, max(0, int(y_norm * count)))
 
   left, top = point(west, north)
@@ -85,36 +133,36 @@ def _run() -> None:
       _set("No GPS", "Still no GPS. Press the button again outside, with a view of the sky.")
       return
     gps = ui_state.sm[source]
-    reply = requests.get(
-      "https://nominatim.openstreetmap.org/reverse",
-      params={"lat": float(gps.latitude), "lon": float(gps.longitude), "format": "json", "zoom": 10},
-      headers={"User-Agent": "jvePilot/1.0"},
-      timeout=20,
-    )
-    reply.raise_for_status()
-    payload = reply.json()
-    box = payload.get("boundingbox") or []
-    if len(box) != 4:
-      _set("Failed", "Could not find the county. Try again with internet.")
-      return
-    south, north, west, east = (float(value) for value in box)
-    address = payload.get("address") or {}
-    name = address.get("county") or address.get("state") or "this area"
+    name, south, north, west, east = _area(float(gps.latitude), float(gps.longitude))
     tiles = _tiles(south, north, west, east, ZOOM)
     if not tiles or len(tiles) > MAX_TILES:
-      _set("Too big", f"{name} is too big to save. Drive the roads instead and they will download as you go.")
+      name, south, north, west, east = _nearby_box(float(gps.latitude), float(gps.longitude))
+      tiles = _tiles(south, north, west, east, ZOOM)
+    if not tiles:
+      _set("Failed", "Could not build the map area from this GPS fix.")
       return
     _set("Saving", f"Saving {name}.")
-    archive = PMTiles(RemoteTiles())
+    try:
+      archive = PMTiles(RemoteTiles())
+    except Exception:
+      _set("No map", "The map service did not answer. Check the internet and press the button again.")
+      return
+    saved = 0
     try:
       step = 40
       for start in range(0, len(tiles), step):
-        archive.prefetch(tiles[start:start + step])
-        done = min(start + step, len(tiles))
-        _set("Saving", f"Saving {name}. {done} of {len(tiles)}.")
+        try:
+          archive.prefetch(tiles[start:start + step])
+          saved = min(start + step, len(tiles))
+        except Exception:
+          break
+        _set("Saving", f"Saving {name}. {saved} of {len(tiles)}.")
     finally:
       archive.close()
-    _set("Saved", f"Saved {name}. Those roads keep their names with no signal.")
+    if saved == 0:
+      _set("No map", "The map service did not answer. Check the internet and press the button again.")
+      return
+    _set("Saved", f"Saved {name}. {saved} of {len(tiles)}. Those roads keep their names with no signal.")
   except Exception:
     _set("Failed", "The download did not finish. Check the internet and try again.")
   finally:
