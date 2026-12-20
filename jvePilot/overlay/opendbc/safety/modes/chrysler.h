@@ -102,7 +102,10 @@ static void chrysler_rx_hook(const CANPacket_t *msg) {
     bool cruise_available = GET_BIT(msg, 20U);
     // jvePilot: LKAS on whenever ACC is on, without pressing Set.
     // Brake often knocks ACC active off. Keep the torque frame anyway until the pedal is up.
-    if (cruise_engaged || cruise_available || jve_brake_latched) {
+    // Pacifica under 39: always-on steers in Drive even if no speed is set.
+    // The white panda lies about speed so the EPS accepts the torque.
+    const bool pacifica_always = (safety_setup.chrysler_platform == CHRYSLER_PACIFICA) && safety.vehicle_moving;
+    if (cruise_engaged || cruise_available || jve_brake_latched || pacifica_always) {
       enter_controls();
       safety.cruise_engaged_prev = true;
     } else {
