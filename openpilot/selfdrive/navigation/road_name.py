@@ -10,7 +10,7 @@ from openpilot.selfdrive.navigation.tiles import RemoteTiles
 from openpilot.selfdrive.navigation.vector_tile import decode_roads
 
 ZOOM = 15
-MAX_DISTANCE_M = 40.0
+MAX_DISTANCE_M = 20.0
 EARTH_CIRCUMFERENCE = 40075016.68557849
 
 _name = ""
@@ -46,22 +46,29 @@ def _loop() -> None:
       if not params.get_bool("StreetNames"):
         with _lock:
           _name = ""
-        time.sleep(2)
+        time.sleep(1)
         continue
       source = latest_gps_source(ui_state.sm)
-      if source is not None:
-        gps = ui_state.sm[source]
-        from openpilot.selfdrive.navigation.street_cache import nearest_name
-        found = nearest_name(float(gps.longitude), float(gps.latitude))
-        if not found:
-          if reader is None:
-            reader = _Reader()
-          found = reader.lookup(float(gps.longitude), float(gps.latitude))
+      if source is None:
         with _lock:
-          _name = found
+          _name = ""
+        time.sleep(1)
+        continue
+      gps = ui_state.sm[source]
+      from openpilot.selfdrive.navigation.street_cache import nearest_name
+      found = nearest_name(float(gps.longitude), float(gps.latitude))
+      if not found:
+        if reader is None:
+          reader = _Reader()
+        found = reader.lookup(float(gps.longitude), float(gps.latitude))
+      # No match means the car is not on a saved road. Clear it.
+      with _lock:
+        _name = found or ""
     except Exception:
       reader = None
-    time.sleep(30 if reader is None else 2)
+      with _lock:
+        _name = ""
+    time.sleep(1)
 
 
 class _Reader:
