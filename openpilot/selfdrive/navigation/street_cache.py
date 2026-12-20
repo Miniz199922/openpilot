@@ -67,26 +67,76 @@ def _load():
 
 def download_area(south: float, north: float, west: float, east: float, on_progress) -> int:
   """Save named streets in the box. Returns how many street pieces were saved."""
-  boxes = list(_boxes(south, north, west, east))
   starts: list[tuple[float, float]] = []
   ends: list[tuple[float, float]] = []
   names: list[str] = []
+  boxes = list(_boxes(south, north, west, east))
   for index, box in enumerate(boxes, start=1):
     on_progress(index, len(boxes))
+    ways = []
     try:
-      ways = _ways(*box)
+      ways = _tiger_ways(*box)
     except Exception:
-      continue
+      ways = []
+    if not ways:
+      try:
+        ways = _ways(*box)
+      except Exception:
+        ways = []
     for name, points in ways:
       for first, second in zip(points, points[1:]):
         starts.append(first)
         ends.append(second)
         names.append(name)
+        if len(names) >= 80000:
+          break
+    if len(names) >= 80000:
+      break
   if not names:
     return 0
-  path = cache_path()
-  np.savez_compressed(path, starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
+  np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
   return len(names)
+
+
+def _tiger_ways(south: float, north: float, west: float, east: float):
+  """US Census roads. Each way is (name, [(lat, lon), ...])."""
+  ways = []
+  for layer in (8, 6, 2):
+    offset = 0
+    while offset < 6000:
+      reply = requests.get(
+        f"https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/{layer}/query",
+        params={
+          "geometry": f"{west},{south},{east},{north}",
+          "geometryType": "esriGeometryEnvelope",
+          "inSR": "4326",
+          "outSR": "4326",
+          "spatialRel": "esriSpatialRelIntersects",
+          "outFields": "NAME,BASENAME",
+          "returnGeometry": "true",
+          "f": "json",
+          "resultOffset": offset,
+          "resultRecordCount": 1000,
+        },
+        timeout=40,
+      )
+      reply.raise_for_status()
+      payload = reply.json()
+      features = payload.get("features") or []
+      for feature in features:
+        attrs = feature.get("attributes") or {}
+        name = attrs.get("NAME") or attrs.get("BASENAME")
+        paths = (feature.get("geometry") or {}).get("paths") or []
+        if not name:
+          continue
+        for path in paths:
+          points = [(float(point[1]), float(point[0])) for point in path if len(point) >= 2]
+          if len(points) >= 2:
+            ways.append((str(name), points))
+      if not payload.get("exceededTransferLimit") or not features:
+        break
+      offset += len(features)
+  return ways
 
 
 def _boxes(south: float, north: float, west: float, east: float, step: float = 0.12):
@@ -106,7 +156,7 @@ def _ways(south: float, north: float, west: float, east: float):
   last_error = None
   for url in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
     try:
-      reply = requests.post(url, data={"data": query}, timeout=50)
+      reply = requests.post(url, data={"data": query}, headers={"User-Agent": "jvePilot/1.0"}, timeout=50)
       reply.raise_for_status()
       elements = reply.json().get("elements") or []
       break

@@ -155,13 +155,17 @@ def _save_comma_map(tiles, name: str) -> bool:
 def _save_public_map(south: float, north: float, west: float, east: float, name: str) -> bool:
   from openpilot.selfdrive.navigation.street_cache import download_area
 
+  _set("Public", f"Comma map refused. Saving {name} from the public road map.")
+  if (north - south) > 0.5 or (east - west) > 0.5:
+    name, south, north, west, east = _nearby_box((south + north) / 2, (west + east) / 2)
+
   def progress(done: int, total: int) -> None:
-    _set("Saving", f"Saving {name} from the public map. {done} of {total}.")
+    _set("Public", f"Saving {name}. {done} of {total}.")
 
   saved = download_area(south, north, west, east, progress)
   if saved <= 0:
     return False
-  _set("Saved", f"Saved {name}. Those roads keep their names with no signal.")
+  _set("Saved", f"Saved {name}. Turn on Street names. The names stay with no signal.")
   return True
 
 
