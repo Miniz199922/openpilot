@@ -12,7 +12,7 @@ from openpilot.selfdrive.navigation.tiles import RemoteTiles
 MAX_TILES = 4000
 _lock = threading.Lock()
 _button = "Download"
-_detail = "Saves the street names for the county you are in. Needs internet and GPS. A very large county is skipped."
+_detail = "Saves the street names for the county you are in, including local streets. Needs internet and GPS. A very large county is skipped."
 _running = False
 
 
@@ -155,7 +155,7 @@ def _save_comma_map(tiles, name: str) -> bool:
 def _save_public_map(south: float, north: float, west: float, east: float, name: str) -> bool:
   from openpilot.selfdrive.navigation.street_cache import download_area
 
-  _set("Public", f"Comma map refused. Saving {name} from the public road map.")
+  _set("Public", f"Saving {name}, including local streets.")
   if (north - south) > 0.5 or (east - west) > 0.5:
     name, south, north, west, east = _nearby_box((south + north) / 2, (west + east) / 2)
 
@@ -165,7 +165,7 @@ def _save_public_map(south: float, north: float, west: float, east: float, name:
   saved = download_area(south, north, west, east, progress)
   if saved <= 0:
     return False
-  _set("Saved", f"Saved {name}. Turn on Street names. The names stay with no signal.")
+  _set("Saved", f"Saved {name}, including local streets. Turn on Street names. The names stay with no signal.")
   return True
 
 
