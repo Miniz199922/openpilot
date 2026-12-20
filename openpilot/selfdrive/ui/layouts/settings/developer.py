@@ -2,7 +2,8 @@ from openpilot.common.params import Params
 from openpilot.selfdrive.ui.widgets.ssh_key import ssh_key_item
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.widgets import Widget
-from openpilot.system.ui.widgets.list_view import toggle_item
+from openpilot.system.ui.widgets.list_view import button_item, toggle_item
+from openpilot.selfdrive.navigation.county import county_button, county_detail, start_county_download
 from openpilot.system.ui.widgets.scroller_tici import Scroller
 from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
 from openpilot.system.ui.lib.application import gui_app
@@ -108,6 +109,12 @@ class DeveloperLayout(Widget):
       initial_state=self._params.get_bool("ReverseCamera"),
       callback=self._on_reverse_camera,
     )
+    self._county_button = button_item(
+      lambda: tr("Download this county"),
+      county_button,
+      description=county_detail,
+      callback=self._on_county,
+    )
 
     self._scroller = Scroller([
       self._adb_toggle,
@@ -121,6 +128,7 @@ class DeveloperLayout(Widget):
       self._brake_hold_toggle,
       self._path_chime_toggle,
       self._reverse_camera_toggle,
+      self._county_button,
     ], line_separator=True, spacing=0)
 
     # Toggles should be not available to change in onroad state
@@ -188,6 +196,14 @@ class DeveloperLayout(Widget):
 
   def _on_reverse_camera(self, state: bool):
     self._params.put_bool("ReverseCamera", state, block=True)
+
+  def _on_county(self):
+    def confirm_callback(result: DialogResult):
+      if result == DialogResult.CONFIRM:
+        start_county_download()
+
+    content = tr("Save every road in the county you are in? This needs internet and can take a while.")
+    gui_app.push_widget(ConfirmDialog(content, tr("Download"), callback=confirm_callback))
 
   def _on_enable_adb(self, state: bool):
     self._params.put_bool("AdbEnabled", state, block=True)

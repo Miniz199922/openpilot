@@ -11,7 +11,7 @@ from openpilot.common.hardware.hw import Paths
 from openpilot.common.params import Params
 from openpilot.selfdrive.navigation.pmtiles import HEADER_LENGTH
 
-CACHE_LIMIT = 64 * 1024 * 1024
+CACHE_LIMIT = 1024 * 1024 * 1024
 MERGE_GAP = 256 * 1024  # tiles this close together in the archive are fetched in one range request
 
 
