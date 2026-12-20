@@ -11,6 +11,7 @@ from openpilot.common.hardware.hw import Paths
 
 MAX_DISTANCE_M = 20.0
 MAX_PIECES = 400000
+SAVE_EVERY = 5
 _cache = None
 _mtime = None
 
@@ -19,6 +20,14 @@ def cache_path() -> Path:
   root = Path(Paths.comma_home() if PC else "/data") / "navigation"
   root.mkdir(parents=True, exist_ok=True)
   return root / "street_names.npz"
+
+
+def progress_path() -> Path:
+  return cache_path().with_suffix(".progress.npz")
+
+
+def has_progress() -> bool:
+  return progress_path().exists()
 
 
 def nearest_name(longitude: float, latitude: float) -> str:
@@ -70,6 +79,50 @@ def _load():
   return _cache
 
 
+def _same_area(saved, south: float, north: float, west: float, east: float) -> bool:
+  return (
+    abs(float(saved["south"]) - south) < 0.02
+    and abs(float(saved["north"]) - north) < 0.02
+    and abs(float(saved["west"]) - west) < 0.02
+    and abs(float(saved["east"]) - east) < 0.02
+  )
+
+
+def _load_progress(south: float, north: float, west: float, east: float):
+  path = progress_path()
+  if not path.exists():
+    return None
+  try:
+    saved = np.load(path, allow_pickle=True)
+    if not _same_area(saved, south, north, west, east):
+      return None
+    return (
+      saved["starts"].tolist(),
+      saved["ends"].tolist(),
+      [str(name) for name in saved["names"]],
+      int(saved["done"]),
+    )
+  except Exception:
+    return None
+
+
+def _save_progress(starts, ends, names, done: int, south: float, north: float, west: float, east: float) -> None:
+  if not names:
+    return
+  np.savez_compressed(
+    progress_path(),
+    starts=np.asarray(starts, np.float64),
+    ends=np.asarray(ends, np.float64),
+    names=np.asarray(names),
+    done=np.int32(done),
+    south=np.float64(south),
+    north=np.float64(north),
+    west=np.float64(west),
+    east=np.float64(east),
+  )
+  np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
+
+
 def download_area(south: float, north: float, west: float, east: float, on_progress) -> int:
   """Save named streets in the box. Returns how many street pieces were saved."""
   starts: list[tuple[float, float]] = []
@@ -77,8 +130,14 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
   names: list[str] = []
   seen: set[tuple] = set()
   boxes = list(_boxes(south, north, west, east))
+  done = 0
+  loaded = _load_progress(south, north, west, east)
+  if loaded is not None:
+    starts, ends, names, done = loaded
   for index, box in enumerate(boxes, start=1):
     on_progress(index, len(boxes))
+    if index <= done:
+      continue
     ways = []
     # Census covers the major roads. OpenStreetMap adds the inner streets.
     # Ask both every box. A failure on one still keeps the other.
@@ -102,11 +161,15 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
         if len(names) >= MAX_PIECES:
           break
     if len(names) >= MAX_PIECES:
+      _save_progress(starts, ends, names, index, south, north, west, east)
       break
+    if index % SAVE_EVERY == 0 or index == len(boxes):
+      _save_progress(starts, ends, names, index, south, north, west, east)
     time.sleep(0.2)
   if not names:
     return 0
   np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
+  progress_path().unlink(missing_ok=True)
   return len(names)
 
 
