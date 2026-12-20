@@ -13,6 +13,7 @@ class Road:
   detail: str
   tunnel: bool
   bridge: bool
+  name: str = ""
 
 
 def fields(data: bytes):
@@ -127,7 +128,9 @@ def decode_roads(data: bytes) -> list[Road]:
           raise ValueError("MVT tag index out of bounds")
         properties[keys[tags[i]]] = values[tags[i + 1]]
       kind = properties.get('kind', '')
+      raw_name = properties.get('name') or properties.get('ref') or ''
+      name = raw_name if isinstance(raw_name, str) else ''
       if kind in ('highway', 'major_road', 'minor_road', 'other'):
         roads.extend(Road(points / extent, kind, properties.get('kind_detail', ''), properties.get('is_tunnel') is True,
-                          properties.get('is_bridge') is True) for points in decode_lines(geometry))
+                          properties.get('is_bridge') is True, name) for points in decode_lines(geometry))
   return roads
