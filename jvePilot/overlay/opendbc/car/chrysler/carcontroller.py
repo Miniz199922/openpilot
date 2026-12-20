@@ -26,6 +26,18 @@ _JEEP_RAMP = {
   CAR.CHRYSLER_PACIFICA_2019_HYBRID,
   CAR.CHRYSLER_PACIFICA_2020,
 }
+
+# Pacifica EPS blocks LKAS under 39. The white panda only lies about speed
+# when it sees the active bit. Force that bit under 39 so always-on steers
+# without a set speed, same as the Jeep.
+_PACIFICA = {
+  CAR.CHRYSLER_PACIFICA_2018,
+  CAR.CHRYSLER_PACIFICA_2018_HYBRID,
+  CAR.CHRYSLER_PACIFICA_2019_HYBRID,
+  CAR.CHRYSLER_PACIFICA_2020,
+}
+JVE_PACIFICA_LIE_SPEED = 17.5  # m/s, 39 mph
+
 JVE_CITY_SPEED = 20.0
 
 # 2 mph. Below this, LKAS stays off so the wheel is light while creeping.
@@ -86,6 +98,17 @@ class CarController(CarControllerBase):
       return True
     return True
 
+  def _pacifica_under_39(self, CS):
+    """Pacifica only. Under 39 the white panda must see the active bit
+    or the EPS rejects torque. Force it even when ACC is not set."""
+    if self.CP.carFingerprint not in _PACIFICA:
+      return False
+    if CS.out.vEgo >= JVE_PACIFICA_LIE_SPEED:
+      return False
+    if CS.out.gearShifter != GearShifter.drive:
+      return False
+    return True
+
   def update(self, CC, CS, now_nanos):
     can_sends = []
 
@@ -93,6 +116,9 @@ class CarController(CarControllerBase):
     # latActive is what actually carries the path torque. The control bit alone
     # only makes this EPS stiff, which is the heavy wheel that does not follow.
     lat = bool(CC.latActive) and self._calibration_done() and not relax
+    # Pacifica under 39: keep the white panda lying so always-on steers
+    # without a set speed. Same idea as the Jeep, which has no 39 block.
+    wp_active = lat or (self._pacifica_under_39(CS) and self._calibration_done() and not relax)
 
     # cruise buttons. Not gated on calibration, so ACC still comes on at start.
     if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
@@ -152,7 +178,7 @@ class CarController(CarControllerBase):
       self.apply_torque_last = apply_torque
 
       lkas_msg = chryslercan.create_lkas_command(self.packer, self.CP, int(apply_torque), lkas_control_bit)
-      can_sends.append(chryslercan.apply_white_panda_bits(lkas_msg, lat))
+      can_sends.append(chryslercan.apply_white_panda_bits(lkas_msg, wp_active))
 
     # Brake hold is off unless the Developer switch is on. A failure here
     # must not change the steering command above.
