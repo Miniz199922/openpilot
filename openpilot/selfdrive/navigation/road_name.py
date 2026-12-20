@@ -37,8 +37,17 @@ def _loop() -> None:
   from openpilot.selfdrive.ui.ui_state import ui_state
 
   reader = None
+  params = None
   while True:
     try:
+      if params is None:
+        from openpilot.common.params import Params
+        params = Params()
+      if not params.get_bool("StreetNames"):
+        with _lock:
+          _name = ""
+        time.sleep(2)
+        continue
       source = latest_gps_source(ui_state.sm)
       if source is not None:
         gps = ui_state.sm[source]

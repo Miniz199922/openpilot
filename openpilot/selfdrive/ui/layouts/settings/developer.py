@@ -109,6 +109,12 @@ class DeveloperLayout(Widget):
       initial_state=self._params.get_bool("ReverseCamera"),
       callback=self._on_reverse_camera,
     )
+    self._street_names_toggle = toggle_item(
+      lambda: tr("Street names"),
+      description=lambda: tr("Shows the road name at the bottom of the driving screen. Off hides it."),
+      initial_state=self._params.get_bool("StreetNames"),
+      callback=self._on_street_names,
+    )
     self._county_button = button_item(
       lambda: tr("Download this county street name data"),
       county_button,
@@ -128,6 +134,7 @@ class DeveloperLayout(Widget):
       self._brake_hold_toggle,
       self._path_chime_toggle,
       self._reverse_camera_toggle,
+      self._street_names_toggle,
       self._county_button,
     ], line_separator=True, spacing=0)
 
@@ -180,6 +187,7 @@ class DeveloperLayout(Widget):
       ("BrakeHold", self._brake_hold_toggle),
       ("PathChime", self._path_chime_toggle),
       ("ReverseCamera", self._reverse_camera_toggle),
+      ("StreetNames", self._street_names_toggle),
     ):
       item.action_item.set_state(self._params.get_bool(key))
 
@@ -196,6 +204,9 @@ class DeveloperLayout(Widget):
 
   def _on_reverse_camera(self, state: bool):
     self._params.put_bool("ReverseCamera", state, block=True)
+
+  def _on_street_names(self, state: bool):
+    self._params.put_bool("StreetNames", state, block=True)
 
   def _on_county(self):
     start_county_download()
