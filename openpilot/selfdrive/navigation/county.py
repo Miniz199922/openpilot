@@ -33,7 +33,12 @@ def start_county_download() -> None:
       return
     _running = True
     _button = "Working"
-    _detail = "Finding the county from GPS."
+    _detail = "Turning on the satellite receiver."
+  try:
+    from openpilot.common.params import Params
+    Params().put_bool("NeedMapGps", True)
+  except Exception:
+    pass
   threading.Thread(target=_run, name="county_download", daemon=True).start()
 
 
@@ -131,12 +136,12 @@ def _run() -> None:
     import openpilot.cereal.messaging as messaging
     gps_sm = messaging.SubMaster(["gpsLocation", "gpsLocationExternal"])
     gps = None
-    for _ in range(180):
+    for _ in range(240):
       gps_sm.update(1000)
       gps = _position(gps_sm)
       if gps is not None:
         break
-      _set("No GPS", "Waiting for satellites. Wi-Fi location does not count. Park with a view of the sky.")
+      _set("No GPS", "Receiver is on. Stay outside. A first fix can take a couple of minutes.")
     if gps is None:
       _set("No GPS", "Still no satellite fix. Park outside and press the button again.")
       return
@@ -173,5 +178,10 @@ def _run() -> None:
   except Exception:
     _set("Failed", "The download did not finish. Check the internet and try again.")
   finally:
+    try:
+      from openpilot.common.params import Params
+      Params().put_bool("NeedMapGps", False)
+    except Exception:
+      pass
     with _lock:
       _running = False
