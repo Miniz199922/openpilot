@@ -63,6 +63,11 @@ class ModelRenderer(Widget):
     self._lead_vehicles = [LeadVehicle(), LeadVehicle()]
     self._path_offset_z = HEIGHT_INIT[0]
     self._path_draw_distance = MIN_DRAW_DISTANCE
+    self._chime_params = None
+    self._chime_on = False
+    self._chime_checks = 0
+    self._short_frames = 0
+    self._path_was_short = False
 
     # Initialize ModelPoints objects
     self._path = ModelPoints()
@@ -188,8 +193,41 @@ class ModelRenderer(Widget):
       self._path.raw_points, 0.9, self._path_offset_z, max_idx, max_distance, allow_invert=False
     )
     self._path_draw_distance = float(max_distance)
+    self._maybe_path_chime()
 
     self._update_path_gradient()
+
+  def _maybe_path_chime(self):
+    """Stopped, path was short, then it stretches. One comma chime. Never throws."""
+    try:
+      self._chime_checks += 1
+      if self._chime_params is None or self._chime_checks % 20 == 0:
+        from openpilot.common.params import Params
+        if self._chime_params is None:
+          self._chime_params = Params()
+        self._chime_on = self._chime_params.get_bool("PathChime")
+      if not self._chime_on:
+        self._path_was_short = False
+        self._short_frames = 0
+        return
+      stopped = float(ui_state.sm['carState'].vEgo) < 1.0
+      dist = float(self._path_draw_distance)
+      if not stopped:
+        self._path_was_short = False
+        self._short_frames = 0
+        return
+      if dist < 20.0:
+        self._short_frames += 1
+        if self._short_frames >= 8:
+          self._path_was_short = True
+      elif dist > 45.0 and self._path_was_short:
+        self._path_was_short = False
+        self._short_frames = 0
+        raw = self._chime_params.get("PathChimeTick")
+        tick = int(raw) if raw not in (None, b"", "") else 0
+        self._chime_params.put("PathChimeTick", str(tick + 1))
+    except Exception:
+      return
 
   def _update_path_gradient(self):
     if not ui_state.has_longitudinal_control:

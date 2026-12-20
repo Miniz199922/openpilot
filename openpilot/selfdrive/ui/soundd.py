@@ -89,6 +89,10 @@ class Soundd:
     self.pending_stop = False
 
     self.spl_filter_weighted = FirstOrderFilter(0, 2.5, FILTER_DT, initialized=False)
+    self._params = None
+    self._path_tick = None
+    self._path_hold = 0
+    self._path_frame = 0
 
   def load_sounds(self):
     self.loaded_sounds: dict[int, np.ndarray] = {}
@@ -157,6 +161,10 @@ class Soundd:
       self.current_sound_frame = 0
 
   def get_audible_alert(self, sm):
+    path_alert = self._path_chime_alert()
+    if path_alert is not None:
+      self.update_alert(path_alert)
+      return
     if sm.updated['selfdriveState']:
       new_alert = sm['selfdriveState'].alertSound.raw
       self.update_alert(new_alert)
@@ -166,6 +174,35 @@ class Soundd:
     elif self.selfdrive_timeout_alert:
       self.update_alert(AudibleAlert.none)
       self.selfdrive_timeout_alert = False
+
+  def _path_chime_alert(self):
+    """Play the engage chime once when the UI sees the path stretch at a stop."""
+    self._path_frame += 1
+    if self._path_hold > 0:
+      self._path_hold -= 1
+      return AudibleAlert.engage
+    if self._path_frame % 5 != 0:
+      return None
+    try:
+      if self._params is None:
+        from openpilot.common.params import Params
+        self._params = Params()
+      if not self._params.get_bool("PathChime"):
+        return None
+      raw = self._params.get("PathChimeTick")
+      tick = int(raw) if raw not in (None, b"", "") else 0
+    except Exception:
+      return None
+    if self._path_tick is None:
+      self._path_tick = tick
+      return None
+    if tick == self._path_tick:
+      return None
+    self._path_tick = tick
+    if self.current_alert != AudibleAlert.none:
+      return None
+    self._path_hold = 12
+    return AudibleAlert.engage
 
   def calculate_volume(self, weighted_db):
     volume = ((weighted_db - AMBIENT_DB) / DB_SCALE) * (MAX_VOLUME - MIN_VOLUME) + MIN_VOLUME

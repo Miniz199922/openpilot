@@ -96,6 +96,12 @@ class DeveloperLayout(Widget):
       initial_state=self._params.get_bool("BrakeHold"),
       callback=self._on_brake_hold,
     )
+    self._path_chime_toggle = toggle_item(
+      lambda: tr("Chime when the path lengthens"),
+      description=lambda: tr("While you are stopped, plays the comma chime once when the path stretches out. Off does nothing."),
+      initial_state=self._params.get_bool("PathChime"),
+      callback=self._on_path_chime,
+    )
 
     self._scroller = Scroller([
       self._adb_toggle,
@@ -107,6 +113,7 @@ class DeveloperLayout(Widget):
       self._alpha_long_toggle,
       self._ui_debug_toggle,
       self._brake_hold_toggle,
+      self._path_chime_toggle,
     ], line_separator=True, spacing=0)
 
     # Toggles should be not available to change in onroad state
@@ -156,6 +163,7 @@ class DeveloperLayout(Widget):
       ("AlphaLongitudinalEnabled", self._alpha_long_toggle),
       ("ShowDebugInfo", self._ui_debug_toggle),
       ("BrakeHold", self._brake_hold_toggle),
+      ("PathChime", self._path_chime_toggle),
     ):
       item.action_item.set_state(self._params.get_bool(key))
 
@@ -166,6 +174,9 @@ class DeveloperLayout(Widget):
 
   def _on_brake_hold(self, state: bool):
     self._params.put_bool("BrakeHold", state, block=True)
+
+  def _on_path_chime(self, state: bool):
+    self._params.put_bool("PathChime", state, block=True)
 
   def _on_enable_adb(self, state: bool):
     self._params.put_bool("AdbEnabled", state, block=True)
