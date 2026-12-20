@@ -1,6 +1,7 @@
 """Save every road in the county the car is in, so names work later with no signal."""
 import math
 import threading
+import time
 
 import requests
 
@@ -73,9 +74,15 @@ def _run() -> None:
     _set("Working", "Finding the county from GPS.")
     from openpilot.selfdrive.ui.ui_state import ui_state
 
-    source = _gps(ui_state.sm)
+    source = None
+    for _ in range(90):
+      source = _gps(ui_state.sm)
+      if source is not None:
+        break
+      _set("No GPS", "Waiting for GPS. It will start on its own once there is a fix.")
+      time.sleep(2)
     if source is None:
-      _set("No GPS", "No GPS yet. Try again where the sky is open.")
+      _set("No GPS", "Still no GPS. Press the button again outside, with a view of the sky.")
       return
     gps = ui_state.sm[source]
     reply = requests.get(
