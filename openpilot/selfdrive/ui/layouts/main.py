@@ -10,7 +10,7 @@ from openpilot.selfdrive.ui.onroad.augmented_road_view import AugmentedRoadView
 from openpilot.selfdrive.ui.ui_state import device, ui_state
 from openpilot.selfdrive.ui.layouts.onboarding import OnboardingWindow
 from openpilot.selfdrive.ui.body.layouts.onroad import BodyLayout
-from openpilot.selfdrive.navigation.county import resume_if_partial
+from openpilot.selfdrive.navigation.county import resume_if_partial, start_network_watch
 
 
 class MainState(IntEnum):
@@ -52,7 +52,8 @@ class MainLayout(Widget):
     if not self._onboarding_window.completed:
       gui_app.push_widget(self._onboarding_window)
 
-    # Keep going if a street download was left unfinished.
+    # Keep going if a street download was left unfinished, and pick it up when the internet returns.
+    start_network_watch()
     resume_if_partial()
 
   def _render(self, _):
