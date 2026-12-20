@@ -1,11 +1,13 @@
 <div align="center" style="text-align: center;">
 
-<h1>jvePilot 1.0</h1>
+<h1>A fork of jvePilot</h1>
 
 <p>
-  <b>openpilot 1.0 for Chrysler, with White Panda support.</b>
+  <b>Updated to the latest openpilot 1.0, with some extras.</b>
   <br>
-  Jeep Grand Cherokee, Pacifica, and Ram. City steering on the Grand Cherokee. Stock ACC for speed.
+  This is a fork of <a href="https://github.com/j-vanetten/openpilot">jvePilot</a> by j-vanetten. The Chrysler and Jeep work started there. Credit for jvePilot goes to the original developer. This is not the original project.
+  <br>
+  White Panda support. Jeep Grand Cherokee, Pacifica, and Ram. City steering on the Grand Cherokee. Stock ACC for speed.
   <br>
   comma 3X and comma four. The original comma 3 uses <a href="https://github.com/Miniz199922/openpilot-jve/tree/jvePilot-beta">jvePilot-beta</a>.
 </p>
