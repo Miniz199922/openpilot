@@ -155,12 +155,12 @@ def _save_comma_map(tiles, name: str) -> bool:
 def _save_public_map(south: float, north: float, west: float, east: float, name: str) -> bool:
   from openpilot.selfdrive.navigation.street_cache import download_area
 
-  _set("Public", f"Saving {name}, including local streets.")
+  _set("Saving public", f"Saving {name}, including local streets.")
   if (north - south) > 0.5 or (east - west) > 0.5:
     name, south, north, west, east = _nearby_box((south + north) / 2, (west + east) / 2)
 
   def progress(done: int, total: int) -> None:
-    _set("Public", f"Saving {name}. {done} of {total}.")
+    _set("Saving public", f"Saving {name}. {done} of {total}.")
 
   saved = download_area(south, north, west, east, progress)
   if saved <= 0:
