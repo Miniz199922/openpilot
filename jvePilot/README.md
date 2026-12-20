@@ -23,4 +23,4 @@ On a Pacifica or a Ram, it will not steer under about 39 mph unless a White Pand
 
 ## The speed on the screen
 
-The comma shows the real wheel speed. The dash shows a little higher. If the dash says 40, the comma shows about 38.
+The number on the comma is 2 mph higher than the wheel speed, so it matches the dash. The car still uses the real speed.
