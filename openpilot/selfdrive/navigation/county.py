@@ -1,5 +1,6 @@
 """Save every road in the county the car is in, so names work later with no signal."""
 import math
+import socket
 import threading
 import time
 
@@ -15,6 +16,7 @@ _lock = threading.Lock()
 _button = "Download"
 _detail = "Saves the street names for the county you are in, including local streets. Needs internet and GPS. A very large county is skipped."
 _running = False
+_watch_started = False
 
 
 def county_button() -> str:
@@ -58,6 +60,36 @@ def resume_if_partial() -> None:
       start_county_download()
   except Exception:
     pass
+
+
+def start_network_watch() -> None:
+  """Pick the download back up when the internet returns."""
+  global _watch_started
+  if _watch_started:
+    return
+  _watch_started = True
+  threading.Thread(target=_watch_network, name="street_net", daemon=True).start()
+
+
+def _online() -> bool:
+  try:
+    with socket.create_connection(("1.1.1.1", 53), timeout=3):
+      return True
+  except Exception:
+    return False
+
+
+def _watch_network() -> None:
+  while True:
+    time.sleep(30)
+    try:
+      from openpilot.selfdrive.navigation.street_cache import has_progress
+      if not has_progress() or _running or not _online():
+        continue
+      _set("Resume", "Internet is back. Continuing the street download.")
+      start_county_download()
+    except Exception:
+      pass
 
 
 def _set(button: str, detail: str) -> None:
