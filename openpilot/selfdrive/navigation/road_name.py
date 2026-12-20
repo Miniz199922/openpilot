@@ -2,6 +2,7 @@
 import threading
 import time
 
+ZOOM = 15
 _name = ""
 _lock = threading.Lock()
 _started = False
