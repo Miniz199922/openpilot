@@ -9,6 +9,7 @@ from openpilot.common.hardware import PC
 from openpilot.common.hardware.hw import Paths
 
 MAX_DISTANCE_M = 40.0
+MAX_PIECES = 120000
 _cache = None
 _mtime = None
 
@@ -70,32 +71,51 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
   starts: list[tuple[float, float]] = []
   ends: list[tuple[float, float]] = []
   names: list[str] = []
+  seen: set[tuple] = set()
   boxes = list(_boxes(south, north, west, east))
   for index, box in enumerate(boxes, start=1):
     on_progress(index, len(boxes))
     ways = []
+    # Census covers the major roads. OpenStreetMap adds the inner streets.
+    # Ask both every box. A failure on one still keeps the other.
     try:
-      ways = _tiger_ways(*box)
+      ways.extend(_tiger_ways(*box))
     except Exception:
-      ways = []
-    if not ways:
-      try:
-        ways = _ways(*box)
-      except Exception:
-        ways = []
+      pass
+    try:
+      ways.extend(_ways(*box))
+    except Exception:
+      pass
     for name, points in ways:
+      key = _way_key(name, points)
+      if key in seen:
+        continue
+      seen.add(key)
       for first, second in zip(points, points[1:]):
         starts.append(first)
         ends.append(second)
         names.append(name)
-        if len(names) >= 80000:
+        if len(names) >= MAX_PIECES:
           break
-    if len(names) >= 80000:
+    if len(names) >= MAX_PIECES:
       break
   if not names:
     return 0
   np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
   return len(names)
+
+
+def _way_key(name: str, points: list[tuple[float, float]]) -> tuple:
+  """Same road from Census and OpenStreetMap is only kept once."""
+  first = points[0]
+  last = points[-1]
+  return (
+    name.strip().lower(),
+    round(first[0], 4),
+    round(first[1], 4),
+    round(last[0], 4),
+    round(last[1], 4),
+  )
 
 
 def _tiger_ways(south: float, north: float, west: float, east: float):
@@ -152,6 +172,7 @@ def _boxes(south: float, north: float, west: float, east: float, step: float = 0
 
 
 def _ways(south: float, north: float, west: float, east: float):
+  """OpenStreetMap named roads. Free public Overpass, no account."""
   query = f'[out:json][timeout:25];way["highway"]["name"]({south},{west},{north},{east});out geom;'
   last_error = None
   for url in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
