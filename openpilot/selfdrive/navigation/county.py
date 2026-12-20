@@ -19,6 +19,13 @@ _running = False
 
 def county_button() -> str:
   with _lock:
+    if _button == "Download":
+      try:
+        from openpilot.selfdrive.navigation.street_cache import has_progress
+        if has_progress():
+          return "Resume"
+      except Exception:
+        pass
     return _button
 
 
@@ -41,6 +48,16 @@ def start_county_download() -> None:
   except Exception:
     pass
   threading.Thread(target=_run, name="county_download", daemon=True).start()
+
+
+def resume_if_partial() -> None:
+  """Keep going after a reboot if a download was left unfinished."""
+  try:
+    from openpilot.selfdrive.navigation.street_cache import has_progress
+    if has_progress():
+      start_county_download()
+  except Exception:
+    pass
 
 
 def _set(button: str, detail: str) -> None:
