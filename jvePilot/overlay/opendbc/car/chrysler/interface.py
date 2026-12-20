@@ -91,12 +91,18 @@ class CarInterface(CarInterfaceBase):
       # TODO: Durango 2020 may be able to steer to zero once above 38 kph
       ret.minSteerSpeed = 17.5  # m/s 17 on the way up, 13 on the way down once engaged.
 
-    # White Panda drops the 39 mph floor (beta minSteerSpeed -0.1).
-    # The Jeep always gets it: 1.0 often leaves 0x4FF out of the fingerprint.
-    # Pacifica and Ram only get it the way beta did, when 0x4FF is present
-    # or jvePilot.settings.steer.noMinimum is set. Otherwise they keep 17.5.
-    jeep = candidate in (CAR.JEEP_GRAND_CHEROKEE, CAR.JEEP_GRAND_CHEROKEE_2019)
-    if jeep or (0x4FF in fingerprint[0]) or _jve_bool("jvePilot.settings.steer.noMinimum"):
+    # Same floor as the Grand Cherokee. -0.1 keeps the under-39 block off.
+    # A newer Pacifica was left at 39 mph because 1.0 often misses the White Panda
+    # address. A Ram still keeps its floor unless that address or the param is set.
+    same_as_jeep = candidate in (
+      CAR.JEEP_GRAND_CHEROKEE,
+      CAR.JEEP_GRAND_CHEROKEE_2019,
+      CAR.CHRYSLER_PACIFICA_2018,
+      CAR.CHRYSLER_PACIFICA_2018_HYBRID,
+      CAR.CHRYSLER_PACIFICA_2019_HYBRID,
+      CAR.CHRYSLER_PACIFICA_2020,
+    )
+    if same_as_jeep or (0x4FF in fingerprint[0]) or _jve_bool("jvePilot.settings.steer.noMinimum"):
       ret.minSteerSpeed = -0.1
     ret.centerToFront = ret.wheelbase * 0.44
     if (0x62cc033 if candidate in CUSW_CARS else 0x2d0) in fingerprint[0]:
