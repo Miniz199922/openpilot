@@ -29,7 +29,7 @@ A White Panda works with this.
 
 On a Grand Cherokee, openpilot will try to steer at any speed, even without a White Panda. The Jeep can still ignore the wheel at a crawl unless the panda is installed.
 
-On a Pacifica or a Ram, it will not steer under about 39 mph unless a White Panda is installed.
+A Pacifica is asked to steer at any speed the same way as the Grand Cherokee. The panda still has to be installed for that wheel to turn at a crawl. A Ram still will not steer under about 39 mph unless a White Panda is installed.
 
 ## The speed on the screen
 
