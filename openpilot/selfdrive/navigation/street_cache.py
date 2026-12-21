@@ -227,7 +227,7 @@ def _tiger_ways(south: float, north: float, west: float, east: float):
   return ways
 
 
-def _boxes(south: float, north: float, west: float, east: float, step: float = 0.05):
+def _boxes(south: float, north: float, west: float, east: float, step: float = 0.02):
   lat = south
   while lat < north - 1e-6:
     lon = west
@@ -241,9 +241,15 @@ def _boxes(south: float, north: float, west: float, east: float, step: float = 0
 
 def _ways(south: float, north: float, west: float, east: float):
   """OpenStreetMap named roads. Free public Overpass, no account."""
-  query = f'[out:json][timeout:25];way["highway"]["name"]({south},{west},{north},{east});out geom;'
+  # Named local streets plus larger roads.
+  query = (
+    f'[out:json][timeout:40];'
+    f'way["highway"]["name"]'
+    f'["highway"~"^(residential|tertiary|tertiary_link|unclassified|living_street|service|secondary|secondary_link|primary|primary_link|trunk|trunk_link|motorway|motorway_link)$"]'
+    f'({south},{west},{north},{east});out geom;'
+  )
   last_error = None
-  for url in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
+  for url in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.openstreetmap.ru/api/interpreter"):
     for _ in range(2):
       try:
         reply = requests.post(url, data={"data": query}, headers={"User-Agent": "jvePilot/1.0"}, timeout=50)
