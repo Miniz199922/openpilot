@@ -123,7 +123,7 @@ class DeveloperLayout(Widget):
     )
     self._short_press_toggle = toggle_item(
       lambda: tr("Short press 5 mph"),
-      description=lambda: tr("A quick tap of set + or set - changes the ACC speed by 5 mph. Off keeps a tap at 1 mph. Holding the button is still 5 mph."),
+      description=lambda: tr("A quick tap moves the ACC speed onto the next 5 mph, like 31 to 35. Off keeps a tap at 1 mph. Holding the button is the Jeep's own step."),
       initial_state=self._params.get_bool("ShortPress5mph"),
       callback=self._on_short_press,
     )
