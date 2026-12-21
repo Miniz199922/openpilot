@@ -98,8 +98,8 @@ class DeveloperLayout(Widget):
       callback=self._on_brake_hold,
     )
     self._path_chime_toggle = toggle_item(
-      lambda: tr("Chime when the path lengthens"),
-      description=lambda: tr("While you are stopped, plays the comma chime once when the path stretches out. Off does nothing."),
+      lambda: tr("Green Traffic Light Alert (Beta)"),
+      description=lambda: tr("A chime plays when the traffic light you are waiting for turns green and you have no vehicle in front of you."),
       initial_state=self._params.get_bool("PathChime"),
       callback=self._on_path_chime,
     )
