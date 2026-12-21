@@ -24,6 +24,8 @@ class CarState(CarStateBase):
       self.shifter_values = can_define.dv["GEAR"]["PRNDL"]
 
     self.distance_button = 0
+    self.acc_set_up = False
+    self.acc_set_down = False
     self.brake_hold = False
     self.das_3 = {}
     self.acc_accelerating = False
@@ -185,6 +187,13 @@ class CarState(CarStateBase):
 
     self.lkas_car_model = cp_cam.vl["DAS_6"]["CAR_MODEL"]
     self.button_counter = cp.vl["CRUISE_BUTTONS"]["COUNTER"]
+    # jve set speed buttons
+    try:
+      self.acc_set_up = cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1
+      self.acc_set_down = cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1
+    except Exception:
+      self.acc_set_up = False
+      self.acc_set_down = False
 
     ret.buttonEvents = create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise})
 
