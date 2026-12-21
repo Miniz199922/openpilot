@@ -15,6 +15,11 @@ Chrysler on openpilot 1.0. A White Panda works. Speed is the car's own ACC.
 * A red line sits beside the green path, the same length, when a car is in your blind spot.
 * Longitudinal control is not part of this release.
 
+Updated to current upstream master with the new Impala driving model.
+
+Version 1.0.1 (2026-XX-XX)
+==========================
+* New Impala driving model
 
 Version 1.0 (2026-12-15)
 ========================
