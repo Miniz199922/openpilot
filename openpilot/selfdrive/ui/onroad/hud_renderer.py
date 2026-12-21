@@ -88,10 +88,11 @@ class HudRenderer(Widget):
     v_ego = v_ego_cluster if self.v_ego_cluster_seen else car_state.vEgo
     speed_conversion = CV.MS_TO_KPH if ui_state.is_metric else CV.MS_TO_MPH
     self.speed = max(0.0, v_ego * speed_conversion)
-    # Display only. The dash reads about 2 mph higher than the wheel speed.
+    # Display only. Wheels at 33 were 35 on the dash, so scale it.
+    # A flat +2 only matches around 33 and reads 2 mph while stopped.
     fp = str(ui_state.CP.carFingerprint) if ui_state.CP is not None else ""
-    if "JEEP" in fp or "PACIFICA" in fp:
-      self.speed += 3.2 if ui_state.is_metric else 2.0
+    if ("JEEP" in fp or "PACIFICA" in fp) and self.speed > 0.5:
+      self.speed *= 35.0 / 33.0
 
   def _render(self, rect: rl.Rectangle) -> None:
     """Render HUD elements to the screen."""
