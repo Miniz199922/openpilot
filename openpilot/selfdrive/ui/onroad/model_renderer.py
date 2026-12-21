@@ -66,9 +66,8 @@ class ModelRenderer(Widget):
     self._chime_params = None
     self._chime_on = False
     self._chime_checks = 0
-    self._short_frames = 0
-    self._path_was_short = False
-    self._short_dist = 0.0
+    self._chime_armed = True
+    self._green_count = 0
 
     # Initialize ModelPoints objects
     self._path = ModelPoints()
@@ -199,7 +198,7 @@ class ModelRenderer(Widget):
     self._update_path_gradient()
 
   def _maybe_path_chime(self):
-    """Stopped behind a car, then the path stretches. One comma chime. Never throws."""
+    """Green light chime. Stopped, no lead, model far point > 30m. Fires once per stop."""
     try:
       self._chime_checks += 1
       if self._chime_params is None or self._chime_checks % 20 == 0:
@@ -208,39 +207,46 @@ class ModelRenderer(Widget):
           self._chime_params = Params()
         self._chime_on = self._chime_params.get_bool("PathChime")
       if not self._chime_on:
-        self._path_was_short = False
-        self._short_frames = 0
-        self._short_dist = 0.0
+        self._chime_armed = True
+        self._green_count = 0
         return
-      stopped = float(ui_state.sm['carState'].vEgo) < 1.5
-      dist = float(self._path_draw_distance)
-      # Vision lead, in case radar does not shorten the drawn path.
+
+      CS = ui_state.sm['carState']
+      stopped = float(CS.vEgo) < 1.0 or CS.standstill
+      gas = bool(CS.gasPressed)
+
+      # Radar lead close enough to block the chime
+      lead = False
       try:
-        leads = ui_state.sm['modelV2'].leadsV3
-        close = [float(lead.x) for lead in leads if float(getattr(lead, "prob", 1.0)) > 0.4]
-        if close:
-          dist = min(dist, min(close))
+        rs = ui_state.sm['radarState']
+        if rs and rs.leadOne.status and float(rs.leadOne.dRel) < 50.0:
+          lead = True
       except Exception:
         pass
-      if not stopped:
-        self._path_was_short = False
-        self._short_frames = 0
-        self._short_dist = 0.0
-        return
-      if dist < 30.0:
-        self._short_frames += 1
-        if self._short_frames >= 4:
-          self._path_was_short = True
-          self._short_dist = dist if self._short_dist == 0.0 else min(self._short_dist, dist)
-      elif self._path_was_short and dist > max(35.0, self._short_dist + 12.0):
-        self._path_was_short = False
-        self._short_frames = 0
-        self._short_dist = 0.0
-        raw = self._chime_params.get("PathChimeTick")
-        tick = int(raw) if raw not in (None, b"", "") else 0
-        self._chime_params.put("PathChimeTick", str(tick + 1))
+
+      # Model far point
+      model_far = False
+      try:
+        model = ui_state.sm['modelV2']
+        if model and len(model.position.x) > 0 and float(model.position.x[-1]) > 30.0:
+          model_far = True
+      except Exception:
+        pass
+
+      if stopped and not gas and not lead and model_far:
+        self._green_count += 1
+        if self._green_count >= 2 and self._chime_armed:
+          self._chime_armed = False
+          raw = self._chime_params.get("PathChimeTick")
+          tick = int(raw) if raw not in (None, b"", "") else 0
+          self._chime_params.put("PathChimeTick", str(tick + 1))
+      else:
+        self._green_count = 0
+        if not stopped:
+          self._chime_armed = True
     except Exception:
       return
+
 
   def _update_path_gradient(self):
     if not ui_state.has_longitudinal_control:
@@ -517,3 +523,4 @@ class ModelRenderer(Widget):
       int(rgb[2] * 255),
       int(a * 255)
     )
+
