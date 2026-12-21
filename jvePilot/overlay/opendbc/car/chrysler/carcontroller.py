@@ -37,6 +37,8 @@ _PACIFICA = {
   CAR.CHRYSLER_PACIFICA_2020,
 }
 JVE_PACIFICA_LIE_SPEED = 17.5  # m/s, 39 mph
+# Chrysler reports Drive as low. Accept both.
+_DRIVE_GEARS = (GearShifter.drive, GearShifter.low)
 
 JVE_CITY_SPEED = 20.0
 
@@ -105,7 +107,7 @@ class CarController(CarControllerBase):
       return False
     if CS.out.vEgo >= JVE_PACIFICA_LIE_SPEED:
       return False
-    if CS.out.gearShifter != GearShifter.drive:
+    if CS.out.gearShifter not in _DRIVE_GEARS:
       return False
     return True
 
@@ -141,7 +143,7 @@ class CarController(CarControllerBase):
     # HUD alerts. Green only while the bit is really commanding.
     if self.frame % 25 == 0:
       if CS.lkas_car_model != -1:
-        lat_available = lat and CS.out.gearShifter == GearShifter.drive
+        lat_available = lat and CS.out.gearShifter in _DRIVE_GEARS
         cruise_available = bool(CS.out.cruiseState.available)
         can_sends.append(chryslercan.create_lkas_hud(
           self.packer, self.CP, lat and self.lkas_control_bit_prev, CC.hudControl.visualAlert,
