@@ -20,6 +20,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"PathChimeTick", {CLEAR_ON_MANAGER_START, INT, "0"}},
     {"ReverseCamera", {PERSISTENT, BOOL}},
     {"StreetNames", {PERSISTENT, BOOL}},
+    {"CurveSlow", {PERSISTENT, BOOL}},
+    {"CurveTarget", {CLEAR_ON_MANAGER_START, STRING}},
     {"NeedMapGps", {CLEAR_ON_MANAGER_START, BOOL}},
     {"BootCount", {PERSISTENT, INT}},
     {"CalibrationParams", {PERSISTENT, BYTES}},

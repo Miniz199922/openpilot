@@ -52,6 +52,7 @@ JVE_HARD_ANGLE = 180.0
 JVE_ACC_ON_FRAMES = 500
 # EPS faults if the control bit rises the same frame torque appears.
 JVE_BIT_DELAY = 70
+JVE_CURVE_MIN_SPEED = 5.0
 
 
 class CarController(CarControllerBase):
@@ -77,6 +78,10 @@ class CarController(CarControllerBase):
     self.last_das_3_counter = -1
     self._brake_hold_on = False
     self._bh_params = None
+    self._curve_on = False
+    self._curve_checks = 0
+    self._curve_target = None
+    self._user_set = None
 
   def _calibration_done(self):
     """LKAS stays off only while 1.0 reports the camera is not calibrated."""
@@ -111,6 +116,21 @@ class CarController(CarControllerBase):
       return False
     return True
 
+  def _read_curve(self):
+    try:
+      self._curve_checks += 1
+      if self._curve_checks % 20 != 1 and self._curve_target is not None:
+        return
+      from openpilot.common.params import Params
+      if not hasattr(self, "_curve_params"):
+        self._curve_params = Params()
+      self._curve_on = self._curve_params.get_bool("CurveSlow")
+      raw = self._curve_params.get("CurveTarget")
+      self._curve_target = float(raw) if raw not in (None, b"", "") else None
+    except Exception:
+      self._curve_on = False
+      self._curve_target = None
+
   def update(self, CC, CS, now_nanos):
     can_sends = []
 
@@ -139,6 +159,25 @@ class CarController(CarControllerBase):
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
       elif CS.out.cruiseState.available:
         self.auto_enable_acc = False
+        try:
+          self._read_curve()
+          if self._curve_on and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_CURVE_MIN_SPEED:
+            set_speed = float(CS.out.cruiseState.speed)
+            target = self._curve_target
+            if target is not None and target < set_speed - 0.5:
+              if self._user_set is None or set_speed > self._user_set:
+                self._user_set = set_speed
+              self.last_button_frame = self.frame
+              can_sends.append(chryslercan.create_cruise_buttons(
+                self.packer, CS.button_counter + 1, das_bus, decel=True))
+            elif self._user_set is not None and set_speed < self._user_set - 0.3:
+              self.last_button_frame = self.frame
+              can_sends.append(chryslercan.create_cruise_buttons(
+                self.packer, CS.button_counter + 1, das_bus, accel=True))
+            elif self._user_set is not None and abs(set_speed - self._user_set) < 0.4:
+              self._user_set = None
+        except Exception:
+          pass
 
     # HUD alerts. Green only while the bit is really commanding.
     if self.frame % 25 == 0:

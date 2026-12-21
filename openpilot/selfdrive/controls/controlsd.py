@@ -82,6 +82,35 @@ class Controls:
       device_motion = Pose.from_device_motion(self.sm['deviceMotion'])
       self.calibrated_pose = self.pose_calibrator.build_calibrated_pose(device_motion)
 
+  def _maybe_curve_target(self, model):
+    """6-second curve speed for the Chrysler set-speed nudge."""
+    try:
+      self._curve_checks = getattr(self, "_curve_checks", 0) + 1
+      if self._curve_checks % 20 == 1:
+        from openpilot.common.params import Params
+        if not hasattr(self, "_curve_params"):
+          self._curve_params = Params()
+        self._curve_on = self._curve_params.get_bool("CurveSlow")
+      if not getattr(self, "_curve_on", False):
+        return
+      target = None
+      for tm, yaw in zip(model.position.t, model.orientationRate.z):
+        if tm > 6.0:
+          break
+        if abs(yaw) < 0.02:
+          continue
+        v_lim = 2.5 / abs(yaw) - 0.67
+        if target is None or v_lim < target:
+          target = max(0.0, v_lim)
+      if target is None:
+        return
+      last = getattr(self, "_curve_last", None)
+      if last is None or abs(target - last) > 0.4:
+        self._curve_params.put("CurveTarget", f"{target:.2f}")
+        self._curve_last = target
+    except Exception:
+      pass
+
   def state_control(self):
     CS = self.sm['carState']
 
@@ -103,6 +132,8 @@ class Controls:
 
     long_plan = self.sm['longitudinalPlan']
     model_v2 = self.sm['modelV2']
+
+    self._maybe_curve_target(model_v2)
 
     CC = car.CarControl.new_message()
     CC.enabled = self.sm['selfdriveState'].enabled
