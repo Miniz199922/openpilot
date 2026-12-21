@@ -37,6 +37,8 @@ _PACIFICA_ALWAYS = {
   "CHRYSLER_PACIFICA_2020",
 }
 _PACIFICA_LIE_SPEED = 17.5  # m/s, 39 mph
+# Chrysler reports Drive as low. The Pacifica log was low the whole time it moved.
+_DRIVE_GEARS = (car.CarState.GearShifter.drive, car.CarState.GearShifter.low)
 
 
 class Controls:
@@ -112,14 +114,16 @@ class Controls:
     # went white, and the dash showed Lane Departure Detected. Hold lateral
     # through the pedal for Jeep, Pacifica, Durango, and Ram.
     hold_lat = self.CP.brand == "chrysler" and bool(CS.brakePressed)
+    # Chrysler reports Drive as low. Accept both so always-on matches the Jeep.
+    in_drive = CS.gearShifter in _DRIVE_GEARS
     acc_on = ((bool(CS.cruiseState.available) or hold_lat)
-              and CS.gearShifter == car.CarState.GearShifter.drive
+              and in_drive
               and not CS.seatbeltUnlatched)
     # Pacifica under 39: always-on steers in Drive even if no speed is set.
     # The white panda lies about speed so the EPS accepts the torque.
     pacifica_always = (
       self.CP.carFingerprint in _PACIFICA_ALWAYS
-      and CS.gearShifter == car.CarState.GearShifter.drive
+      and in_drive
       and not CS.seatbeltUnlatched
       and CS.vEgo < _PACIFICA_LIE_SPEED
       and not standstill
