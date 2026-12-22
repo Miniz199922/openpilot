@@ -2,7 +2,7 @@ import raylib_nb as rl
 from dataclasses import dataclass
 from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
-from openpilot.selfdrive.navigation.road_name import road_name, start_road_names
+from openpilot.selfdrive.navigation.road_name import next_road, road_name, start_road_names
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.lib.text_measure import measure_text_cached
@@ -116,10 +116,20 @@ class HudRenderer(Widget):
     name = road_name()
     if not name:
       return
+    upcoming = next_road()
     size = 42
     text_size = measure_text_cached(self._font_medium, name, size)
-    pos = rl.Vector2(rect.x + (rect.width - text_size.x) / 2, rect.y + rect.height - 70)
-    rl.draw_text_ex(self._font_medium, name, pos, size, 0, COLORS.WHITE_TRANSLUCENT)
+    name_y = rect.y + rect.height - (112 if upcoming else 70)
+    rl.draw_text_ex(self._font_medium, name, rl.Vector2(rect.x + (rect.width - text_size.x) / 2, name_y), size, 0, COLORS.WHITE_TRANSLUCENT)
+    if not upcoming:
+      return
+    small = 32
+    small_size = measure_text_cached(self._font_medium, upcoming, small)
+    rl.draw_text_ex(
+      self._font_medium, upcoming,
+      rl.Vector2(rect.x + (rect.width - small_size.x) / 2, rect.y + rect.height - 64),
+      small, 0, COLORS.GREY,
+    )
 
   def _draw_set_speed(self, rect: rl.Rectangle) -> None:
     """Draw the MAX speed indicator box."""

@@ -4,6 +4,7 @@ import time
 
 ZOOM = 15
 _name = ""
+_next = ""
 _lock = threading.Lock()
 _started = False
 
@@ -11,6 +12,11 @@ _started = False
 def road_name() -> str:
   with _lock:
     return _name
+
+
+def next_road() -> str:
+  with _lock:
+    return _next
 
 
 def start_road_names() -> None:
@@ -22,7 +28,7 @@ def start_road_names() -> None:
 
 
 def _loop() -> None:
-  global _name
+  global _name, _next
   from openpilot.selfdrive.navigation.helpers import latest_gps_source
   from openpilot.selfdrive.ui.ui_state import ui_state
 
@@ -35,21 +41,28 @@ def _loop() -> None:
       if not params.get_bool("StreetNames"):
         with _lock:
           _name = ""
+          _next = ""
         time.sleep(2)
         continue
       source = latest_gps_source(ui_state.sm)
       if source is None:
         with _lock:
           _name = ""
+          _next = ""
         time.sleep(2)
         continue
       gps = ui_state.sm[source]
-      from openpilot.selfdrive.navigation.street_cache import nearest_name
+      from openpilot.selfdrive.navigation.street_cache import nearest_name, next_name
       # Saved file only. Asking the comma map while driving can freeze the camera.
       found = nearest_name(float(gps.longitude), float(gps.latitude))
+      upcoming = ""
+      if found:
+        upcoming = next_name(float(gps.longitude), float(gps.latitude), float(gps.bearingDeg), found, float(gps.speed))
       with _lock:
         _name = found or ""
+        _next = upcoming or ""
     except Exception:
       with _lock:
         _name = ""
+        _next = ""
     time.sleep(2)

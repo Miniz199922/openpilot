@@ -56,6 +56,68 @@ def nearest_name(longitude: float, latitude: float) -> str:
   return best if best_distance <= MAX_DISTANCE_M else ""
 
 
+def next_name(longitude: float, latitude: float, bearing_deg: float, current: str, speed_mps: float) -> str:
+  """First different street the car is driving toward. Blank when stopped or none is ahead."""
+  if not current or speed_mps < 2.0:
+    return ""
+  data = _load()
+  if data is None:
+    return ""
+  starts, ends, names, grid = data
+  reach = min(200.0, max(80.0, speed_mps * 8.0))
+  bearing = math.radians(bearing_deg)
+  forward_east, forward_north = math.sin(bearing), math.cos(bearing)
+  right_east, right_north = math.cos(bearing), -math.sin(bearing)
+  east_scale = 111320.0 * math.cos(math.radians(latitude))
+  cell = (int(latitude * 100), int(longitude * 100))
+  best_ahead = reach + 1.0
+  best = ""
+  for dy in (-1, 0, 1):
+    for dx in (-1, 0, 1):
+      for index in grid.get((cell[0] + dy, cell[1] + dx), ()):
+        name = str(names[index])
+        if not name or name == current:
+          continue
+        ahead = _ahead_distance(
+          starts[index], ends[index], latitude, longitude, east_scale,
+          forward_east, forward_north, right_east, right_north, reach,
+        )
+        if ahead is not None and ahead < best_ahead:
+          best_ahead = ahead
+          best = name
+  return best
+
+
+def _ahead_distance(start, end, latitude, longitude, east_scale, forward_east, forward_north, right_east, right_north, reach):
+  """Meters ahead where this piece meets the car's path, or None."""
+  def place(point):
+    north = (float(point[0]) - latitude) * 111320.0
+    east = (float(point[1]) - longitude) * east_scale
+    return east * forward_east + north * forward_north, east * right_east + north * right_north
+
+  forward0, right0 = place(start)
+  forward1, right1 = place(end)
+  if abs(right0 - right1) < 0.5:
+    if abs(right0) > 18.0:
+      return None
+    near, far = (forward0, forward1) if forward0 <= forward1 else (forward1, forward0)
+    if far < 30.0 or near > reach:
+      return None
+    return max(near, 30.0)
+  if right0 * right1 <= 0.0:
+    crossed = right0 / (right0 - right1)
+    ahead = forward0 + crossed * (forward1 - forward0)
+    if 30.0 <= ahead <= reach:
+      return ahead
+    return None
+  closer = max(0.0, min(1.0, -right0 / (right1 - right0)))
+  lateral = abs(right0 + closer * (right1 - right0))
+  ahead = forward0 + closer * (forward1 - forward0)
+  if lateral <= 12.0 and 30.0 <= ahead <= reach:
+    return ahead
+  return None
+
+
 def _load():
   global _cache, _mtime
   path = cache_path()
