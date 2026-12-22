@@ -132,26 +132,25 @@ class CarController(CarControllerBase):
     return True
 
   def _has_white_panda(self):
-    """Those two steer bits are only for a White Panda. The comma's own panda does not count."""
-    self._wp_checks = getattr(self, "_wp_checks", 0) + 1
-    if self._wp_checks % 50 != 1 and getattr(self, "_wp_seen", None) is not None:
-      return self._wp_seen
-    seen = False
+    """White Panda is spliced into the steering harness. It sends 0x4FF. It is not a USB device."""
+    if getattr(self, "_wp_seen", False):
+      return True
+    if getattr(self, "_wp_frame", -1) == self.frame:
+      return False
+    self._wp_frame = self.frame
     try:
       if getattr(self, "_wp_sm", None) is None:
         import openpilot.cereal.messaging as messaging
-        self._wp_sm = messaging.SubMaster(["pandaStates"])
+        self._wp_sm = messaging.SubMaster(["can"])
       self._wp_sm.update(0)
-      if self._wp_sm.seen["pandaStates"]:
-        for panda in self._wp_sm["pandaStates"]:
-          kind = str(getattr(panda, "pandaType", ""))
-          if any(name in kind for name in ("whitePanda", "greyPanda", "blackPanda", "uno", "dos")):
-            seen = True
-            break
+      if self._wp_sm.seen["can"]:
+        for msg in self._wp_sm["can"]:
+          if msg.address == 0x4FF:
+            self._wp_seen = True
+            return True
     except Exception:
-      seen = False
-    self._wp_seen = seen
-    return seen
+      return False
+    return False
 
   def _read_curve(self):
     try:
