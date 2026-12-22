@@ -55,8 +55,6 @@ JVE_BIT_DELAY = 70
 JVE_CURVE_MIN_SPEED = 5.0
 JVE_CURVE_MAX_DROP = 3.6   # m/s, 8 mph under current speed
 JVE_CURVE_TAP_GAP = 0.6    # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
-JVE_SHORT_PRESS = 0.45     # s, shorter than this is a tap
-JVE_MPH = 2.2369362920544
 
 
 class CarController(CarControllerBase):
@@ -87,16 +85,8 @@ class CarController(CarControllerBase):
     self._curve_target = None
     self._user_set = None
     self._curve_tap_frame = -1000
-    self._sp5_on = False
     self._prev_up = False
     self._prev_down = False
-    self._press_start = 0
-    self._press_down = False
-    self._extend_until = 0
-    self._extend_down = False
-    self._snap_mph = None
-    self._snap_next = 0
-    self._snap_until = 0
 
   def _calibration_done(self):
     """LKAS stays off only while 1.0 reports the camera is not calibrated."""
@@ -168,50 +158,9 @@ class CarController(CarControllerBase):
       self._curve_target = None
 
   def _track_set_buttons(self, CS):
-    """A short tap finishes on the next multiple of 5 mph. 31 goes to 35."""
-    self._sp5_checks = getattr(self, "_sp5_checks", 0) + 1
-    if self._sp5_checks % 20 == 1:
-      try:
-        from openpilot.common.params import Params
-        if not hasattr(self, "_curve_params"):
-          self._curve_params = Params()
-        self._sp5_on = self._curve_params.get_bool("ShortPress5mph")
-      except Exception:
-        self._sp5_on = False
-    up = bool(getattr(CS, "acc_set_up", False))
-    down = bool(getattr(CS, "acc_set_down", False))
-    held = up or down
-    was = self._prev_up or self._prev_down
-    if held and not was:
-      self._press_start = self.frame
-      self._press_down = down and not up
-      self._press_mph = int(round(float(CS.out.cruiseState.speed) * JVE_MPH))
-      # The first click that turns cruise on is a set, not a 5 mph step.
-      self._press_on = bool(CS.out.cruiseState.enabled) and self._press_mph >= 5
-      self._snap_mph = None
-    elif held and (self.frame - self._press_start) * DT_CTRL >= JVE_SHORT_PRESS:
-      # A real hold is the Jeep's own 1 mph repeat. Do not add taps on top.
-      self._snap_mph = None
-    elif was and not held:
-      dur = (self.frame - self._press_start) * DT_CTRL
-      if self._sp5_on and dur < JVE_SHORT_PRESS and getattr(self, "_press_on", False):
-        # Target comes from the speed before this click. 31 goes to 35.
-        base = self._press_mph
-        if self._press_down:
-          target = (base // 5) * 5
-          if target == base:
-            target -= 5
-        else:
-          target = ((base // 5) + 1) * 5
-        if 5 <= target <= 90 and target != base:
-          self._snap_mph = target
-          self._snap_down = target < base
-          self._snap_sent = 0
-          # Let the car apply its own click before any extra tap.
-          self._snap_next = self.frame + int(0.35 / DT_CTRL)
-          self._snap_until = self.frame + int(4.0 / DT_CTRL)
-    self._prev_up = up
-    self._prev_down = down
+    """Remember a finger on the set buttons so curve slow does not fight it."""
+    self._prev_up = bool(getattr(CS, "acc_set_up", False))
+    self._prev_down = bool(getattr(CS, "acc_set_down", False))
 
   def update(self, CC, CS, now_nanos):
     can_sends = []
@@ -247,33 +196,13 @@ class CarController(CarControllerBase):
           user_busy = self._prev_up or self._prev_down
           burst = getattr(self, "_curve_burst", 0)
           tap_ready = (self.frame - self._curve_tap_frame) * DT_CTRL >= JVE_CURVE_TAP_GAP
-          snap = getattr(self, "_snap_mph", None)
-          if snap is not None and (user_busy or self.frame > getattr(self, "_snap_until", 0)):
-            self._snap_mph = None
-            snap = None
           if burst > 0:
             self._curve_burst = burst - 1
             self.last_button_frame = self.frame
             can_sends.append(chryslercan.create_cruise_buttons(
               self.packer, CS.button_counter + 1, das_bus,
               decel=self._curve_burst_down, accel=not self._curve_burst_down))
-          elif snap is not None and not user_busy and self.frame >= getattr(self, "_snap_next", 0):
-            mph = int(round(float(CS.out.cruiseState.speed) * JVE_MPH))
-            down = bool(getattr(self, "_snap_down", False))
-            reached = mph <= snap if down else mph >= snap
-            # Stop on the 5. Do not reverse. Reversing is what hunted 29, 31, 30.
-            if reached or not CS.out.cruiseState.enabled or getattr(self, "_snap_sent", 0) >= 4:
-              self._snap_mph = None
-            else:
-              self._snap_sent = getattr(self, "_snap_sent", 0) + 1
-              self._curve_burst = 2
-              self._curve_burst_down = down
-              self._curve_tap_frame = self.frame
-              self._snap_next = self.frame + int(0.85 / DT_CTRL)
-              self.last_button_frame = self.frame
-              can_sends.append(chryslercan.create_cruise_buttons(
-                self.packer, CS.button_counter + 1, das_bus, decel=down, accel=not down))
-          elif (self._curve_on and snap is None and not user_busy and tap_ready
+          elif (self._curve_on and not user_busy and tap_ready
                 and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_CURVE_MIN_SPEED):
             set_speed = float(CS.out.cruiseState.speed)
             target = self._curve_target

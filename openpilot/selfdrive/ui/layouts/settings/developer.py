@@ -121,12 +121,6 @@ class DeveloperLayout(Widget):
       initial_state=self._params.get_bool("CurveSlow"),
       callback=self._on_curve_slow,
     )
-    self._short_press_toggle = toggle_item(
-      lambda: tr("Short press 5 mph"),
-      description=lambda: tr("A quick tap moves the ACC speed onto the next 5 mph, like 31 to 35. Off keeps a tap at 1 mph. Holding the button is the Jeep's own step."),
-      initial_state=self._params.get_bool("ShortPress5mph"),
-      callback=self._on_short_press,
-    )
     self._county_button = button_item(
       lambda: tr("Download this county street name data"),
       county_button,
@@ -148,7 +142,6 @@ class DeveloperLayout(Widget):
       self._reverse_camera_toggle,
       self._street_names_toggle,
       self._curve_slow_toggle,
-      self._short_press_toggle,
       self._county_button,
     ], line_separator=True, spacing=0)
 
@@ -203,7 +196,6 @@ class DeveloperLayout(Widget):
       ("ReverseCamera", self._reverse_camera_toggle),
       ("StreetNames", self._street_names_toggle),
       ("CurveSlow", self._curve_slow_toggle),
-      ("ShortPress5mph", self._short_press_toggle),
     ):
       item.action_item.set_state(self._params.get_bool(key))
 
@@ -226,9 +218,6 @@ class DeveloperLayout(Widget):
 
   def _on_curve_slow(self, state: bool):
     self._params.put_bool("CurveSlow", state, block=True)
-
-  def _on_short_press(self, state: bool):
-    self._params.put_bool("ShortPress5mph", state, block=True)
 
   def _on_county(self):
     start_county_download()
