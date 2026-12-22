@@ -332,11 +332,11 @@ class CarController(CarControllerBase):
       self.apply_torque_last = apply_torque
 
       lkas_msg = chryslercan.create_lkas_command(self.packer, self.CP, int(apply_torque), lkas_control_bit)
-      # A Pacifica with no White Panda faults if it sees those bits. The Jeep is unchanged.
-      if self.CP.carFingerprint in _PACIFICA and not self._has_white_panda():
-        can_sends.append(lkas_msg)
-      else:
+      # White Panda bits only when one is connected. A Pacifica faults without it.
+      if self._has_white_panda():
         can_sends.append(chryslercan.apply_white_panda_bits(lkas_msg, wp_active))
+      else:
+        can_sends.append(lkas_msg)
 
     # Brake hold is off unless the Developer switch is on. A failure here
     # must not change the steering command above.
