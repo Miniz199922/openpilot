@@ -185,24 +185,31 @@ class CarController(CarControllerBase):
     if held and not was:
       self._press_start = self.frame
       self._press_down = down and not up
+      self._press_mph = int(round(float(CS.out.cruiseState.speed) * JVE_MPH))
+      # The first click that turns cruise on is a set, not a 5 mph step.
+      self._press_on = bool(CS.out.cruiseState.enabled) and self._press_mph >= 5
       self._snap_mph = None
     elif held and (self.frame - self._press_start) * DT_CTRL >= JVE_SHORT_PRESS:
-      # A real hold is the Jeep's own long press. Do not add taps on top.
+      # A real hold is the Jeep's own 1 mph repeat. Do not add taps on top.
       self._snap_mph = None
     elif was and not held:
       dur = (self.frame - self._press_start) * DT_CTRL
-      if self._sp5_on and dur < JVE_SHORT_PRESS and CS.out.cruiseState.enabled:
-        mph = int(round(float(CS.out.cruiseState.speed) * JVE_MPH))
+      if self._sp5_on and dur < JVE_SHORT_PRESS and getattr(self, "_press_on", False):
+        # Target comes from the speed before this click. 31 goes to 35.
+        base = self._press_mph
         if self._press_down:
-          target = (mph // 5) * 5
-          if target == mph:
+          target = (base // 5) * 5
+          if target == base:
             target -= 5
         else:
-          target = ((mph // 5) + 1) * 5
-        if 5 <= target <= 90 and target != mph:
+          target = ((base // 5) + 1) * 5
+        if 5 <= target <= 90 and target != base:
           self._snap_mph = target
-          self._snap_next = self.frame + int(0.45 / DT_CTRL)
-          self._snap_until = self.frame + int(3.0 / DT_CTRL)
+          self._snap_down = target < base
+          self._snap_sent = 0
+          # Let the car apply its own click before any extra tap.
+          self._snap_next = self.frame + int(0.35 / DT_CTRL)
+          self._snap_until = self.frame + int(4.0 / DT_CTRL)
     self._prev_up = up
     self._prev_down = down
 
@@ -252,14 +259,17 @@ class CarController(CarControllerBase):
               decel=self._curve_burst_down, accel=not self._curve_burst_down))
           elif snap is not None and not user_busy and self.frame >= getattr(self, "_snap_next", 0):
             mph = int(round(float(CS.out.cruiseState.speed) * JVE_MPH))
-            if mph == snap or not CS.out.cruiseState.enabled:
+            down = bool(getattr(self, "_snap_down", False))
+            reached = mph <= snap if down else mph >= snap
+            # Stop on the 5. Do not reverse. Reversing is what hunted 29, 31, 30.
+            if reached or not CS.out.cruiseState.enabled or getattr(self, "_snap_sent", 0) >= 4:
               self._snap_mph = None
             else:
-              down = mph > snap
+              self._snap_sent = getattr(self, "_snap_sent", 0) + 1
               self._curve_burst = 2
               self._curve_burst_down = down
               self._curve_tap_frame = self.frame
-              self._snap_next = self.frame + int(JVE_CURVE_TAP_GAP / DT_CTRL)
+              self._snap_next = self.frame + int(0.85 / DT_CTRL)
               self.last_button_frame = self.frame
               can_sends.append(chryslercan.create_cruise_buttons(
                 self.packer, CS.button_counter + 1, das_bus, decel=down, accel=not down))
