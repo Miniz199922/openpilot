@@ -83,7 +83,7 @@ class Controls:
       self.calibrated_pose = self.pose_calibrator.build_calibrated_pose(device_motion)
 
   def _maybe_curve_target(self, model):
-    """6-second curve speed for the Chrysler set-speed nudge."""
+    """10-second curve speed for the Chrysler set-speed nudge."""
     try:
       self._curve_checks = getattr(self, "_curve_checks", 0) + 1
       if self._curve_checks % 20 == 1:
@@ -95,7 +95,7 @@ class Controls:
         return
       target = None
       for tm, yaw in zip(model.position.t, model.orientationRate.z):
-        if tm > 6.0:
+        if tm > 10.0:
           break
         if abs(yaw) < 0.02:
           continue

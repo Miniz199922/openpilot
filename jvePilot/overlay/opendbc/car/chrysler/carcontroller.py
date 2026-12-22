@@ -53,7 +53,7 @@ JVE_ACC_ON_FRAMES = 500
 # EPS faults if the control bit rises the same frame torque appears.
 JVE_BIT_DELAY = 70
 JVE_CURVE_MIN_SPEED = 5.0
-JVE_CURVE_MAX_DROP = 3.6   # m/s, 8 mph under current speed
+JVE_CURVE_MAX_DROP = 5.4   # m/s, 12 mph under current speed
 JVE_CURVE_TAP_GAP = 0.6    # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
 
 
@@ -206,7 +206,7 @@ class CarController(CarControllerBase):
                 and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_CURVE_MIN_SPEED):
             set_speed = float(CS.out.cruiseState.speed)
             target = self._curve_target
-            # Never ask for more than 8 mph under current speed. The Jeep
+            # Never ask for more than 12 mph under current speed. The Jeep
             # will not brake hard just because the set speed is far below.
             if target is not None:
               target = max(target, CS.out.vEgo - JVE_CURVE_MAX_DROP)

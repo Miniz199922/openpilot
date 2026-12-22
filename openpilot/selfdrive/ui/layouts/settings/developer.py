@@ -117,7 +117,7 @@ class DeveloperLayout(Widget):
     )
     self._curve_slow_toggle = toggle_item(
       lambda: tr("Slow in curves"),
-      description=lambda: tr("Lowers the ACC set speed for a curve about 6 seconds ahead, then raises it again. Never more than 8 mph under your current speed. Pacifica and Jeep."),
+      description=lambda: tr("Lowers the ACC set speed for a curve about 10 seconds ahead, then raises it again. Never more than 12 mph under your current speed. Pacifica and Jeep."),
       initial_state=self._params.get_bool("CurveSlow"),
       callback=self._on_curve_slow,
     )
