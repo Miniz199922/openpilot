@@ -131,6 +131,28 @@ class CarController(CarControllerBase):
       return False
     return True
 
+  def _has_white_panda(self):
+    """Those two steer bits are only for a White Panda. The comma's own panda does not count."""
+    self._wp_checks = getattr(self, "_wp_checks", 0) + 1
+    if self._wp_checks % 50 != 1 and getattr(self, "_wp_seen", None) is not None:
+      return self._wp_seen
+    seen = False
+    try:
+      if getattr(self, "_wp_sm", None) is None:
+        import openpilot.cereal.messaging as messaging
+        self._wp_sm = messaging.SubMaster(["pandaStates"])
+      self._wp_sm.update(0)
+      if self._wp_sm.seen["pandaStates"]:
+        for panda in self._wp_sm["pandaStates"]:
+          kind = str(getattr(panda, "pandaType", ""))
+          if any(name in kind for name in ("whitePanda", "greyPanda", "blackPanda", "uno", "dos")):
+            seen = True
+            break
+    except Exception:
+      seen = False
+    self._wp_seen = seen
+    return seen
+
   def _read_curve(self):
     try:
       self._curve_checks += 1
@@ -195,7 +217,7 @@ class CarController(CarControllerBase):
     lat = bool(CC.latActive) and self._calibration_done() and not relax
     # Pacifica under 39: keep the white panda lying so always-on steers
     # without a set speed. Same idea as the Jeep, which has no 39 block.
-    wp_active = lat or (self._pacifica_under_39(CS) and self._calibration_done() and not relax)
+    wp_active = lat or (self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
     # cruise buttons. Not gated on calibration, so ACC still comes on at start.
     if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
@@ -310,7 +332,11 @@ class CarController(CarControllerBase):
       self.apply_torque_last = apply_torque
 
       lkas_msg = chryslercan.create_lkas_command(self.packer, self.CP, int(apply_torque), lkas_control_bit)
-      can_sends.append(chryslercan.apply_white_panda_bits(lkas_msg, wp_active))
+      # A Pacifica with no White Panda faults if it sees those bits. The Jeep is unchanged.
+      if self.CP.carFingerprint in _PACIFICA and not self._has_white_panda():
+        can_sends.append(lkas_msg)
+      else:
+        can_sends.append(chryslercan.apply_white_panda_bits(lkas_msg, wp_active))
 
     # Brake hold is off unless the Developer switch is on. A failure here
     # must not change the steering command above.
