@@ -123,10 +123,11 @@ class HudRenderer(Widget):
     rl.draw_text_ex(self._font_medium, name, rl.Vector2(rect.x + (rect.width - text_size.x) / 2, name_y), size, 0, COLORS.WHITE_TRANSLUCENT)
     if not upcoming:
       return
+    label = "Coming up  " + upcoming
     small = 32
-    small_size = measure_text_cached(self._font_medium, upcoming, small)
+    small_size = measure_text_cached(self._font_medium, label, small)
     rl.draw_text_ex(
-      self._font_medium, upcoming,
+      self._font_medium, label,
       rl.Vector2(rect.x + (rect.width - small_size.x) / 2, rect.y + rect.height - 64),
       small, 0, COLORS.GREY,
     )
