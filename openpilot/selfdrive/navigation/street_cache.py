@@ -70,8 +70,20 @@ def _load():
   names = saved["names"]
   grid: dict[tuple[int, int], list[int]] = {}
   # Yield while the big file is opened so the camera can keep drawing.
-  for index, (lat, lon) in enumerate(starts):
-    grid.setdefault((int(lat * 100), int(lon * 100)), []).append(index)
+  # Index every cell the piece crosses. A long road was missed when only its start was indexed.
+  for index, (start, end) in enumerate(zip(starts, ends)):
+    span = max(abs(float(end[0] - start[0])), abs(float(end[1] - start[1])))
+    steps = max(1, int(span * 100) + 1)
+    for step in range(steps + 1):
+      t = step / steps
+      lat = float(start[0]) + (float(end[0]) - float(start[0])) * t
+      lon = float(start[1]) + (float(end[1]) - float(start[1])) * t
+      cell = (int(lat * 100), int(lon * 100))
+      bucket = grid.get(cell)
+      if bucket is None:
+        grid[cell] = [index]
+      elif bucket[-1] != index:
+        bucket.append(index)
     if index and index % 20000 == 0:
       time.sleep(0.01)
   _cache = (starts, ends, names, grid)
@@ -96,6 +108,8 @@ def _load_progress(south: float, north: float, west: float, east: float):
     saved = np.load(path, allow_pickle=True)
     if not _same_area(saved, south, north, west, east):
       return None
+    if int(saved["order"]) != 1:
+      return None
     return (
       saved["starts"].tolist(),
       saved["ends"].tolist(),
@@ -119,6 +133,7 @@ def _save_progress(starts, ends, names, done: int, south: float, north: float, w
     north=np.float64(north),
     west=np.float64(west),
     east=np.float64(east),
+    order=np.int32(1),
   )
   np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
 
@@ -228,15 +243,21 @@ def _tiger_ways(south: float, north: float, west: float, east: float):
 
 
 def _boxes(south: float, north: float, west: float, east: float, step: float = 0.02):
+  """Small boxes, nearest to the car first. The file caps, so far streets must not fill it first."""
+  boxes = []
   lat = south
   while lat < north - 1e-6:
     lon = west
     next_lat = min(lat + step, north)
     while lon < east - 1e-6:
       next_lon = min(lon + step, east)
-      yield lat, next_lat, lon, next_lon
+      boxes.append((lat, next_lat, lon, next_lon))
       lon = next_lon
     lat = next_lat
+  center_lat = (south + north) / 2.0
+  center_lon = (west + east) / 2.0
+  boxes.sort(key=lambda box: ((box[0] + box[1]) / 2.0 - center_lat) ** 2 + ((box[2] + box[3]) / 2.0 - center_lon) ** 2)
+  return boxes
 
 
 def _ways(south: float, north: float, west: float, east: float):
