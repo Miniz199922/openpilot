@@ -108,7 +108,7 @@ def _load_progress(south: float, north: float, west: float, east: float):
     saved = np.load(path, allow_pickle=True)
     if not _same_area(saved, south, north, west, east):
       return None
-    if int(saved["order"]) != 1:
+    if int(saved["order"]) != 2:
       return None
     return (
       saved["starts"].tolist(),
@@ -133,7 +133,7 @@ def _save_progress(starts, ends, names, done: int, south: float, north: float, w
     north=np.float64(north),
     west=np.float64(west),
     east=np.float64(east),
-    order=np.int32(1),
+    order=np.int32(2),
   )
   np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
 
@@ -165,6 +165,7 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
     except Exception:
       pass
     for name, points in ways:
+      name = _short_name(name)
       key = _way_key(name, points)
       if key in seen:
         continue
@@ -186,6 +187,35 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
   np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
   progress_path().unlink(missing_ok=True)
   return len(names)
+
+
+def _short_name(name: str) -> str:
+  """One spelling per road. West and W are the same, so the file can hold other streets."""
+  words = {
+    "north": "N", "south": "S", "east": "E", "west": "W",
+    "northeast": "NE", "northwest": "NW", "southeast": "SE", "southwest": "SW",
+    "n": "N", "s": "S", "e": "E", "w": "W", "ne": "NE", "nw": "NW", "se": "SE", "sw": "SW",
+    "boulevard": "Blvd", "blvd": "Blvd", "road": "Rd", "rd": "Rd",
+    "street": "St", "st": "St", "avenue": "Ave", "ave": "Ave",
+    "drive": "Dr", "dr": "Dr", "lane": "Ln", "ln": "Ln",
+    "court": "Ct", "ct": "Ct", "terrace": "Ter", "ter": "Ter",
+    "parkway": "Pkwy", "pkwy": "Pkwy", "highway": "Hwy", "hwy": "Hwy",
+    "place": "Pl", "pl": "Pl", "circle": "Cir", "cir": "Cir",
+    "trail": "Trl", "trl": "Trl",
+  }
+  parts = ["".join(ch for ch in word if ch.isalnum()) for word in name.lower().replace(".", " ").split()]
+  parts = [word for word in parts if word]
+  if not parts:
+    return name.strip()
+  short = []
+  for index, word in enumerate(parts):
+    if word in words and (index == 0 or index == len(parts) - 1):
+      short.append(words[word])
+    elif word in words and index == 1 and parts[0] in words:
+      short.append(words[word])
+    else:
+      short.append(word.capitalize())
+  return " ".join(short)
 
 
 def _way_key(name: str, points: list[tuple[float, float]]) -> tuple:
