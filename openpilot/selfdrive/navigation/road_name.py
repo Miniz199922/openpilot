@@ -5,6 +5,7 @@ import time
 ZOOM = 15
 _name = ""
 _next = ""
+_size = 42
 _lock = threading.Lock()
 _started = False
 
@@ -19,6 +20,11 @@ def next_road() -> str:
     return _next
 
 
+def road_text_size() -> int:
+  with _lock:
+    return _size
+
+
 def start_road_names() -> None:
   global _started
   if _started:
@@ -28,7 +34,7 @@ def start_road_names() -> None:
 
 
 def _loop() -> None:
-  global _name, _next
+  global _name, _next, _size
   from openpilot.selfdrive.navigation.helpers import latest_gps_source
   from openpilot.selfdrive.ui.ui_state import ui_state
 
@@ -42,6 +48,7 @@ def _loop() -> None:
         with _lock:
           _name = ""
           _next = ""
+          _size = _read_size(params)
         time.sleep(1)
         continue
       source = latest_gps_source(ui_state.sm)
@@ -49,6 +56,7 @@ def _loop() -> None:
         with _lock:
           _name = ""
           _next = ""
+          _size = _read_size(params)
         time.sleep(1)
         continue
       gps = ui_state.sm[source]
@@ -61,8 +69,17 @@ def _loop() -> None:
       with _lock:
         _name = found or ""
         _next = upcoming or ""
+        _size = _read_size(params)
     except Exception:
       with _lock:
         _name = ""
         _next = ""
     time.sleep(1)
+
+
+def _read_size(params) -> int:
+  try:
+    size = int(params.get("StreetNameSize", return_default=True))
+  except (TypeError, ValueError):
+    size = 42
+  return min(78, max(30, size))

@@ -2,13 +2,20 @@ from openpilot.common.params import Params
 from openpilot.selfdrive.ui.widgets.ssh_key import ssh_key_item
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.widgets import Widget
-from openpilot.system.ui.widgets.list_view import button_item, toggle_item
+from openpilot.system.ui.widgets.list_view import ItemAction, ListItem, button_item, toggle_item
 from openpilot.selfdrive.navigation.county import county_button, county_detail, start_county_download
 from openpilot.system.ui.widgets.scroller_tici import Scroller
 from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
-from openpilot.system.ui.lib.application import gui_app
+from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.multilang import tr, tr_noop
+from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import DialogResult
+from openpilot.system.ui.widgets.button import BUTTON_BACKGROUND_COLORS, BUTTON_PRESSED_BACKGROUND_COLORS, BUTTON_TEXT_COLOR, ButtonStyle
+import raylib_nb as rl
+
+STREET_SIZE_MIN = 30
+STREET_SIZE_MAX = 78
+STREET_SIZE_STEP = 4
 
 # Description constants
 DESCRIPTIONS = {
@@ -27,6 +34,42 @@ DESCRIPTIONS = {
     "Changing this setting will restart openpilot if the car is powered on."
   ),
 }
+
+
+class _StreetSizeButtons(ItemAction):
+  """Minus and plus for the street name text. Neither button stays selected."""
+
+  def __init__(self, on_minus, on_plus):
+    super().__init__(width=280, enabled=True)
+    self._on_minus = on_minus
+    self._on_plus = on_plus
+    self._font = gui_app.font(FontWeight.MEDIUM)
+
+  def _render(self, rect):
+    gap = 20
+    width = (rect.width - gap) / 2
+    top = rect.y + (rect.height - 100) / 2
+    self._minus = rl.Rectangle(rect.x, top, width, 100)
+    self._plus = rl.Rectangle(rect.x + width + gap, top, width, 100)
+    mouse = rl.get_mouse_position()
+    for box, label in ((self._minus, "−"), (self._plus, "+")):
+      pressed = self.is_pressed and rl.check_collision_point_rec(rl.Vector2(mouse.x, mouse.y), box)
+      color = BUTTON_PRESSED_BACKGROUND_COLORS[ButtonStyle.PILL] if pressed else BUTTON_BACKGROUND_COLORS[ButtonStyle.PILL]
+      rl.draw_rectangle_rounded(box, 1.0, 20, color)
+      text_size = measure_text_cached(self._font, label, 48)
+      rl.draw_text_ex(
+        self._font, label,
+        rl.Vector2(box.x + (box.width - text_size.x) / 2, box.y + (box.height - text_size.y) / 2),
+        48, 0, BUTTON_TEXT_COLOR[ButtonStyle.PILL],
+      )
+    return False
+
+  def _handle_mouse_release(self, mouse_pos):
+    point = rl.Vector2(mouse_pos.x, mouse_pos.y)
+    if rl.check_collision_point_rec(point, getattr(self, "_minus", rl.Rectangle(0, 0, 0, 0))):
+      self._on_minus()
+    elif rl.check_collision_point_rec(point, getattr(self, "_plus", rl.Rectangle(0, 0, 0, 0))):
+      self._on_plus()
 
 
 class DeveloperLayout(Widget):
@@ -115,6 +158,11 @@ class DeveloperLayout(Widget):
       initial_state=self._params.get_bool("StreetNames"),
       callback=self._on_street_names,
     )
+    self._street_size_item = ListItem(
+      title=lambda: tr("Street name size") + f"   {self._street_size()}",
+      description=lambda: tr("Minus makes the street name and Coming up text smaller. Plus makes them larger."),
+      action_item=_StreetSizeButtons(self._street_size_down, self._street_size_up),
+    )
     self._curve_slow_toggle = toggle_item(
       lambda: tr("Slow in curves"),
       description=lambda: tr("Lowers the ACC set speed for a curve about 10 seconds ahead, then raises it again. Never more than 12 mph under your current speed. Pacifica and Jeep."),
@@ -141,6 +189,7 @@ class DeveloperLayout(Widget):
       self._path_chime_toggle,
       self._reverse_camera_toggle,
       self._street_names_toggle,
+      self._street_size_item,
       self._curve_slow_toggle,
       self._county_button,
     ], line_separator=True, spacing=0)
@@ -215,6 +264,19 @@ class DeveloperLayout(Widget):
 
   def _on_street_names(self, state: bool):
     self._params.put_bool("StreetNames", state, block=True)
+
+  def _street_size(self) -> int:
+    try:
+      size = int(self._params.get("StreetNameSize", return_default=True))
+    except (TypeError, ValueError):
+      size = 42
+    return min(STREET_SIZE_MAX, max(STREET_SIZE_MIN, size))
+
+  def _street_size_down(self):
+    self._params.put("StreetNameSize", max(STREET_SIZE_MIN, self._street_size() - STREET_SIZE_STEP), block=True)
+
+  def _street_size_up(self):
+    self._params.put("StreetNameSize", min(STREET_SIZE_MAX, self._street_size() + STREET_SIZE_STEP), block=True)
 
   def _on_curve_slow(self, state: bool):
     self._params.put_bool("CurveSlow", state, block=True)

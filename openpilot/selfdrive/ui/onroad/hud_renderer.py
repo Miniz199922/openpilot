@@ -2,7 +2,7 @@ import raylib_nb as rl
 from dataclasses import dataclass
 from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
-from openpilot.selfdrive.navigation.road_name import next_road, road_name, start_road_names
+from openpilot.selfdrive.navigation.road_name import next_road, road_name, road_text_size, start_road_names
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.lib.text_measure import measure_text_cached
@@ -117,9 +117,9 @@ class HudRenderer(Widget):
     if not name:
       return
     upcoming = next_road()
-    size = 42
+    size = road_text_size()
     text_size = measure_text_cached(self._font_medium, name, size)
-    name_y = rect.y + rect.height - (128 if upcoming else 70)
+    name_y = rect.y + rect.height - (70 + (size + 12 if upcoming else 0))
     rl.draw_text_ex(self._font_medium, name, rl.Vector2(rect.x + (rect.width - text_size.x) / 2, name_y), size, 0, COLORS.WHITE_TRANSLUCENT)
     if not upcoming:
       return
