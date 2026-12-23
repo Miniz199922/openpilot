@@ -73,6 +73,8 @@ class Controls:
       self.LaC = LatControlPID(self.CP, self.CI, DT_CTRL)
     elif self.CP.lateralTuning.which() == 'torque':
       self.LaC = LatControlTorque(self.CP, self.CI, DT_CTRL)
+    self._lkas_disabled = False
+    self._lkas_checks = 0
 
   def update(self):
     self.sm.update(15)
@@ -160,7 +162,14 @@ class Controls:
       and not standstill
     )
     steer_blocked = CS.steerFaultPermanent or (CS.steerFaultTemporary and not hold_lat)
+    self._lkas_checks += 1
+    if self._lkas_checks % 20 == 1:
+      try:
+        self._lkas_disabled = bool(self.params.get_bool("LkasDisabled"))
+      except Exception:
+        self._lkas_disabled = False
     CC.latActive = (self.sm['selfdriveState'].active or acc_on or pacifica_always) and not steer_blocked and \
+                   not self._lkas_disabled and \
                    (not standstill or self.CP.steerAtStandstill)
     CC.longActive = CC.enabled and not any(e.overrideLongitudinal for e in self.sm['onroadEvents']) and self.CP.openpilotLongitudinalControl
 

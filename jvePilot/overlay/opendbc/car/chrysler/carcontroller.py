@@ -87,6 +87,10 @@ class CarController(CarControllerBase):
     self._curve_tap_frame = -1000
     self._prev_up = False
     self._prev_down = False
+    self._lkas_params = None
+    self._lkas_disabled = False
+    self._lkas_button_prev = False
+    self._acc_on_until = JVE_ACC_ON_FRAMES
 
   def _calibration_done(self):
     """LKAS stays off only while 1.0 reports the camera is not calibrated."""
@@ -162,31 +166,57 @@ class CarController(CarControllerBase):
     self._prev_up = bool(getattr(CS, "acc_set_up", False))
     self._prev_down = bool(getattr(CS, "acc_set_down", False))
 
+  def _steer_switch(self, CS):
+    """Dash LKAS button toggles comma steering and ACC, and is remembered."""
+    try:
+      if self._lkas_params is None:
+        from openpilot.common.params import Params
+        self._lkas_params = Params()
+        self._lkas_disabled = bool(self._lkas_params.get_bool("LkasDisabled"))
+        if self._lkas_disabled:
+          self.auto_enable_acc = False
+      pressed = bool(getattr(CS, "lkas_button", False))
+      if pressed and not self._lkas_button_prev:
+        self._lkas_disabled = not self._lkas_disabled
+        self._lkas_params.put_bool("LkasDisabled", self._lkas_disabled)
+        self.auto_enable_acc = not self._lkas_disabled
+        if not self._lkas_disabled:
+          self._acc_on_until = self.frame + JVE_ACC_ON_FRAMES
+      self._lkas_button_prev = pressed
+    except Exception:
+      pass
+
   def update(self, CC, CS, now_nanos):
     can_sends = []
     self._track_set_buttons(CS)
+    self._steer_switch(CS)
 
     relax = self._relax_wheel(CS)
     # latActive is what actually carries the path torque. The control bit alone
     # only makes this EPS stiff, which is the heavy wheel that does not follow.
-    lat = bool(CC.latActive) and self._calibration_done() and not relax
+    lat = bool(CC.latActive) and self._calibration_done() and not relax and not self._lkas_disabled
     # Pacifica under 39: keep the white panda lying so always-on steers
     # without a set speed. Same idea as the Jeep, which has no 39 block.
-    wp_active = lat or (self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
+    wp_active = lat or (not self._lkas_disabled and self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
     # cruise buttons. Not gated on calibration, so ACC still comes on at start.
     if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0
 
-      if CC.cruiseControl.cancel:
+      if self._lkas_disabled and (CS.out.cruiseState.available or CS.out.cruiseState.enabled):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
 
-      elif CC.cruiseControl.resume and (CS.out.standstill or getattr(CS, "brake_hold", False) or getattr(CS, "_hold_release", False)):
+      elif CC.cruiseControl.cancel:
+        self.last_button_frame = self.frame
+        can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
+
+      elif (not self._lkas_disabled and CC.cruiseControl.resume
+            and (CS.out.standstill or getattr(CS, "brake_hold", False) or getattr(CS, "_hold_release", False))):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, resume=True))
 
-      elif self.auto_enable_acc and self.frame < JVE_ACC_ON_FRAMES and not CS.out.cruiseState.available:
+      elif self.auto_enable_acc and not self._lkas_disabled and self.frame < self._acc_on_until and not CS.out.cruiseState.available:
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
       elif CS.out.cruiseState.available:
@@ -240,6 +270,14 @@ class CarController(CarControllerBase):
           self.hud_count, CS.lkas_car_model, CS.auto_high_beam,
           lat_available, cruise_available))
         self.hud_count += 1
+
+    if self.frame % 10 == 0 and self.CP.carFingerprint not in RAM_CARS:
+      try:
+        heart = chryslercan.create_lkas_heartbit(self.packer, self._lkas_disabled, getattr(CS, "lkas_heartbit", None))
+        if heart is not None:
+          can_sends.append(heart)
+      except Exception:
+        pass
 
     # steering. Same shape as the beta: bit follows lat, torque only with the bit,
     # White Panda control bit on every frame, active bit only while steering.

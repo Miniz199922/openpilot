@@ -26,6 +26,8 @@ class CarState(CarStateBase):
     self.distance_button = 0
     self.acc_set_up = False
     self.acc_set_down = False
+    self.lkas_button = False
+    self.lkas_heartbit = None
     self.brake_hold = False
     self.das_3 = {}
     self.acc_accelerating = False
@@ -194,6 +196,20 @@ class CarState(CarStateBase):
     except Exception:
       self.acc_set_up = False
       self.acc_set_down = False
+    # Dash LKAS button. The heartbeat is the camera's copy on bus 2.
+    self.lkas_button = False
+    self.lkas_heartbit = None
+    if self.CP.carFingerprint not in RAM_CARS:
+      try:
+        self.lkas_button = cp.vl["TRACTION_BUTTON"]["TOGGLE_LKAS"] == 1
+      except Exception:
+        self.lkas_button = False
+      try:
+        heart = cp_cam.vl["LKAS_HEARTBIT"]
+        if "LKAS_DISABLED" in heart:
+          self.lkas_heartbit = dict(heart)
+      except Exception:
+        self.lkas_heartbit = None
 
     ret.buttonEvents = create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise})
 
