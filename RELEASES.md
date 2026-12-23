@@ -1,6 +1,6 @@
 jvePilot 1.0
 ============
-* The dash LaneSense button turns steering and ACC off. Press it again and both come back. It stays that way after a restart.
+* The dash LaneSense button turns comma steering off. Press it again to turn steering back on. It stays that way after a restart.
 
 Earlier
 =======
