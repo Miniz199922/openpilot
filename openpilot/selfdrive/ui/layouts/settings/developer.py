@@ -152,6 +152,12 @@ class DeveloperLayout(Widget):
       initial_state=self._params.get_bool("ReverseCamera"),
       callback=self._on_reverse_camera,
     )
+    self._speed_limit_toggle = toggle_item(
+      lambda: tr("Speed limit"),
+      description=lambda: tr("Shows the posted limit at the top right. Off hides it. Nothing shows until the streets are downloaded."),
+      initial_state=self._params.get_bool("SpeedLimit"),
+      callback=self._on_speed_limit,
+    )
     self._street_names_toggle = toggle_item(
       lambda: tr("Street names"),
       description=lambda: tr("Shows the road name at the bottom of the driving screen. Off hides it."),
@@ -196,6 +202,7 @@ class DeveloperLayout(Widget):
       self._reverse_camera_toggle,
       self._acc_on_start_toggle,
       self._curve_slow_toggle,
+      self._speed_limit_toggle,
       self._street_names_toggle,
       self._street_size_item,
       self._county_button,
@@ -251,8 +258,9 @@ class DeveloperLayout(Widget):
       ("PathChime", self._path_chime_toggle),
       ("ReverseCamera", self._reverse_camera_toggle),
       ("AccOnStart", self._acc_on_start_toggle),
-      ("StreetNames", self._street_names_toggle),
       ("CurveSlow", self._curve_slow_toggle),
+      ("SpeedLimit", self._speed_limit_toggle),
+      ("StreetNames", self._street_names_toggle),
     ):
       item.action_item.set_state(self._params.get_bool(key))
 
@@ -269,6 +277,9 @@ class DeveloperLayout(Widget):
 
   def _on_reverse_camera(self, state: bool):
     self._params.put_bool("ReverseCamera", state, block=True)
+
+  def _on_speed_limit(self, state: bool):
+    self._params.put_bool("SpeedLimit", state, block=True)
 
   def _on_street_names(self, state: bool):
     self._params.put_bool("StreetNames", state, block=True)
