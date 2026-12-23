@@ -141,20 +141,19 @@ class HudRenderer(Widget):
       return
     if ui_state.is_metric:
       limit = int(round(limit / KM_TO_MILE))
-    width = 152
-    height = 182
+    width = UI_CONFIG.set_speed_width_imperial
+    height = UI_CONFIG.set_speed_height
     x = rect.x + rect.width - width - 60
     y = rect.y + 45
     sign = rl.Rectangle(x, y, width, height)
-    ink = rl.Color(0, 0, 0, 255)
-    rl.draw_rectangle_rounded(sign, 0.11, 8, rl.Color(255, 255, 255, 235))
-    rl.draw_rectangle_rounded_lines_ex(sign, 0.11, 8, 5, ink)
+    rl.draw_rectangle_rounded(sign, 0.35, 10, COLORS.BLACK_TRANSLUCENT)
+    rl.draw_rectangle_rounded_lines_ex(sign, 0.35, 10, 6, COLORS.BORDER_TRANSLUCENT)
     for index, word in enumerate(("SPEED", "LIMIT")):
-      word_width = measure_text_cached(self._font_bold, word, 24).x
-      rl.draw_text_ex(self._font_bold, word, rl.Vector2(x + (width - word_width) / 2, y + 16 + index * 30), 24, 0, ink)
+      word_width = measure_text_cached(self._font_bold, word, 28).x
+      rl.draw_text_ex(self._font_bold, word, rl.Vector2(x + (width - word_width) / 2, y + 22 + index * 34), 28, 0, COLORS.WHITE)
     number = str(int(limit))
-    number_width = measure_text_cached(self._font_bold, number, 70).x
-    rl.draw_text_ex(self._font_bold, number, rl.Vector2(x + (width - number_width) / 2, y + 86), 70, 0, ink)
+    number_width = measure_text_cached(self._font_bold, number, 78).x
+    rl.draw_text_ex(self._font_bold, number, rl.Vector2(x + (width - number_width) / 2, y + 100), 78, 0, COLORS.WHITE)
 
   def _draw_set_speed(self, rect: rl.Rectangle) -> None:
     """Draw the MAX speed indicator box."""
