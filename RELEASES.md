@@ -1,5 +1,9 @@
 jvePilot 1.0
 ============
+* The dash LaneSense button turns steering and ACC off. Press it again and both come back. It stays that way after a restart.
+
+Earlier
+=======
 
 Chrysler on openpilot 1.0. A White Panda works. Speed is the car's own ACC.
 
