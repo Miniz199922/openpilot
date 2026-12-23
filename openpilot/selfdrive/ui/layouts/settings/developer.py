@@ -163,6 +163,12 @@ class DeveloperLayout(Widget):
       description=lambda: tr("Minus makes the street name and Coming up text smaller. Plus makes them larger."),
       action_item=_StreetSizeButtons(self._street_size_down, self._street_size_up),
     )
+    self._acc_on_start_toggle = toggle_item(
+      lambda: tr("ACC on at start"),
+      description=lambda: tr("Presses the ACC button at start until ACC is ready. Off leaves the truck alone."),
+      initial_state=self._params.get_bool("AccOnStart"),
+      callback=self._on_acc_on_start,
+    )
     self._curve_slow_toggle = toggle_item(
       lambda: tr("Slow in curves"),
       description=lambda: tr("Lowers the ACC set speed for a curve about 10 seconds ahead, then raises it again. Never more than 12 mph under your current speed. Pacifica and Jeep."),
@@ -188,6 +194,7 @@ class DeveloperLayout(Widget):
       self._brake_hold_toggle,
       self._path_chime_toggle,
       self._reverse_camera_toggle,
+      self._acc_on_start_toggle,
       self._curve_slow_toggle,
       self._street_names_toggle,
       self._street_size_item,
@@ -243,6 +250,7 @@ class DeveloperLayout(Widget):
       ("BrakeHold", self._brake_hold_toggle),
       ("PathChime", self._path_chime_toggle),
       ("ReverseCamera", self._reverse_camera_toggle),
+      ("AccOnStart", self._acc_on_start_toggle),
       ("StreetNames", self._street_names_toggle),
       ("CurveSlow", self._curve_slow_toggle),
     ):
@@ -277,6 +285,9 @@ class DeveloperLayout(Widget):
 
   def _street_size_up(self):
     self._params.put("StreetNameSize", min(STREET_SIZE_MAX, self._street_size() + STREET_SIZE_STEP), block=True)
+
+  def _on_acc_on_start(self, state: bool):
+    self._params.put_bool("AccOnStart", state, block=True)
 
   def _on_curve_slow(self, state: bool):
     self._params.put_bool("CurveSlow", state, block=True)

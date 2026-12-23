@@ -66,7 +66,13 @@ class CarController(CarControllerBase):
     self.next_lkas_control_change = 0
     self.lkas_control_bit_prev = False
     self.last_button_frame = 0
-    self.auto_enable_acc = True
+    self._acc_on_start = True
+    try:
+      from openpilot.common.params import Params
+      self._acc_on_start = bool(Params().get("AccOnStart", return_default=True))
+    except Exception:
+      self._acc_on_start = True
+    self.auto_enable_acc = self._acc_on_start
     self._cal_sm = None
     self._cal_status = None
     self._cal_failed = False
@@ -179,8 +185,8 @@ class CarController(CarControllerBase):
       if pressed and not self._lkas_button_prev:
         self._lkas_disabled = not self._lkas_disabled
         self._lkas_params.put_bool("LkasDisabled", self._lkas_disabled)
-        self.auto_enable_acc = not self._lkas_disabled
-        if not self._lkas_disabled:
+        self.auto_enable_acc = self._acc_on_start and not self._lkas_disabled
+        if self.auto_enable_acc:
           self._acc_on_until = self.frame + JVE_ACC_ON_FRAMES
       self._lkas_button_prev = pressed
     except Exception:

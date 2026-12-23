@@ -22,6 +22,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"StreetNames", {PERSISTENT, BOOL}},
     {"StreetNameSize", {PERSISTENT, INT, "42"}},
     {"CurveSlow", {PERSISTENT, BOOL}},
+    {"AccOnStart", {PERSISTENT, BOOL, "1"}},
     {"LkasDisabled", {PERSISTENT, BOOL, "0"}},
     {"CurveTarget", {CLEAR_ON_MANAGER_START, STRING}},
     {"NeedMapGps", {CLEAR_ON_MANAGER_START, BOOL}},
