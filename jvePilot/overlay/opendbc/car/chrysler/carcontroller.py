@@ -48,7 +48,8 @@ JVE_CRAWL_SPEED = 2.0 * 0.44704
 JVE_PARK_SPEED = 8.0 * 0.44704
 JVE_PARK_ANGLE = 45.0
 JVE_HARD_ANGLE = 180.0
-# ACC On is a toggle. Do not press it until DAS_3 has actually been heard.
+# First 5 seconds at 100 Hz. Same window the beta used to tap ACC On.
+JVE_ACC_ON_FRAMES = 500
 # EPS faults if the control bit rises the same frame torque appears.
 JVE_BIT_DELAY = 70
 JVE_CURVE_MIN_SPEED = 5.0
@@ -89,11 +90,7 @@ class CarController(CarControllerBase):
     self._lkas_params = None
     self._lkas_disabled = False
     self._lkas_button_prev = False
-    self._acc_das_last = None
-    self._acc_das_seen = 0
-    self._acc_off_seen = 0
-    self._acc_presses = 0
-    self._acc_wait_until = 0
+    self._acc_on_until = JVE_ACC_ON_FRAMES
 
   def _calibration_done(self):
     """LKAS stays off only while 1.0 reports the camera is not calibrated."""
@@ -184,45 +181,10 @@ class CarController(CarControllerBase):
         self._lkas_params.put_bool("LkasDisabled", self._lkas_disabled)
         self.auto_enable_acc = not self._lkas_disabled
         if not self._lkas_disabled:
-          self._acc_das_last = None
-          self._acc_das_seen = 0
-          self._acc_off_seen = 0
-          self._acc_presses = 0
-          self._acc_wait_until = 0
+          self._acc_on_until = self.frame + JVE_ACC_ON_FRAMES
       self._lkas_button_prev = pressed
     except Exception:
       pass
-
-  def _acc_boot(self, CS, das_bus, can_sends):
-    """Press ACC On once only after the truck has been heard and ACC is really off."""
-    if self.frame < self._acc_wait_until:
-      return
-    das = getattr(CS, "das_3", None) or {}
-    counter = das.get("COUNTER") if isinstance(das, dict) else None
-    if counter is None:
-      return
-    if self._acc_das_last is None:
-      self._acc_das_last = counter
-      return
-    if counter != self._acc_das_last:
-      self._acc_das_seen += 1
-      self._acc_das_last = counter
-    if self._acc_das_seen < 2:
-      return
-    if CS.out.cruiseState.available:
-      self.auto_enable_acc = False
-      return
-    if self._acc_presses >= 2:
-      self.auto_enable_acc = False
-      return
-    self._acc_off_seen += 1
-    if self._acc_presses == 0 and self._acc_off_seen < 4:
-      return
-    self.last_button_frame = self.frame
-    can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
-    self._acc_presses += 1
-    self._acc_off_seen = 0
-    self._acc_wait_until = self.frame + 50
 
   def update(self, CC, CS, now_nanos):
     can_sends = []
@@ -254,8 +216,9 @@ class CarController(CarControllerBase):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, resume=True))
 
-      elif self.auto_enable_acc and not self._lkas_disabled:
-        self._acc_boot(CS, das_bus, can_sends)
+      elif self.auto_enable_acc and not self._lkas_disabled and self.frame < self._acc_on_until and not CS.out.cruiseState.available:
+        self.last_button_frame = self.frame
+        can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
       elif CS.out.cruiseState.available:
         self.auto_enable_acc = False
         try:
