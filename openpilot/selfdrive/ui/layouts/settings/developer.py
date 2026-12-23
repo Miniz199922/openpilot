@@ -52,7 +52,7 @@ class _StreetSizeButtons(ItemAction):
     self._minus = rl.Rectangle(rect.x, top, width, 100)
     self._plus = rl.Rectangle(rect.x + width + gap, top, width, 100)
     mouse = rl.get_mouse_position()
-    for box, label in ((self._minus, "−"), (self._plus, "+")):
+    for box, label in ((self._minus, "-"), (self._plus, "+")):
       pressed = self.is_pressed and rl.check_collision_point_rec(rl.Vector2(mouse.x, mouse.y), box)
       color = BUTTON_PRESSED_BACKGROUND_COLORS[ButtonStyle.PILL] if pressed else BUTTON_BACKGROUND_COLORS[ButtonStyle.PILL]
       rl.draw_rectangle_rounded(box, 1.0, 20, color)
@@ -188,9 +188,9 @@ class DeveloperLayout(Widget):
       self._brake_hold_toggle,
       self._path_chime_toggle,
       self._reverse_camera_toggle,
+      self._curve_slow_toggle,
       self._street_names_toggle,
       self._street_size_item,
-      self._curve_slow_toggle,
       self._county_button,
     ], line_separator=True, spacing=0)
 
