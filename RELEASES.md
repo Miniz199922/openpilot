@@ -1,5 +1,6 @@
 jvePilot 1.0
 ============
+* Street names come from OpenStreetMap only, so one road keeps one name. Download the streets again. The old file still has both names until then.
 * ACC on at start is a switch in Developer. It is on, so startup is unchanged until you turn it off.
 
 Earlier

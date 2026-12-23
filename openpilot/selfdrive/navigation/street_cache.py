@@ -177,7 +177,7 @@ def _load_progress(south: float, north: float, west: float, east: float):
     saved = np.load(path, allow_pickle=True)
     if not _same_area(saved, south, north, west, east):
       return None
-    if int(saved["order"]) != 2:
+    if int(saved["order"]) != 3:
       return None
     return (
       saved["starts"].tolist(),
@@ -202,7 +202,7 @@ def _save_progress(starts, ends, names, done: int, south: float, north: float, w
     north=np.float64(north),
     west=np.float64(west),
     east=np.float64(east),
-    order=np.int32(2),
+    order=np.int32(3),
   )
   np.savez_compressed(cache_path(), starts=np.asarray(starts, np.float64), ends=np.asarray(ends, np.float64), names=np.asarray(names))
 
@@ -223,12 +223,8 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
     if index <= done:
       continue
     ways = []
-    # Census covers the major roads. OpenStreetMap adds the inner streets.
-    # Ask both every box. A failure on one still keeps the other.
-    try:
-      ways.extend(_tiger_ways(*box))
-    except Exception:
-      pass
+    # OpenStreetMap only. Census uses a second name for the same road,
+    # so State Road 7 and US 441 were both saved.
     try:
       ways.extend(_ways(*box))
     except Exception:
