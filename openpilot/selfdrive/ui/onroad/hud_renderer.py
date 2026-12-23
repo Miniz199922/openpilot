@@ -117,6 +117,8 @@ class HudRenderer(Widget):
     if not name:
       return
     upcoming = next_road()
+    if upcoming == name:
+      upcoming = ""
     size = road_text_size()
     text_size = measure_text_cached(self._font_medium, name, size)
     name_y = rect.y + rect.height - (70 + (size + 12 if upcoming else 0))

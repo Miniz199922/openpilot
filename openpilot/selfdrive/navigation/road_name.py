@@ -6,6 +6,7 @@ ZOOM = 15
 _name = ""
 _next = ""
 _size = 42
+_candidate = ""
 _lock = threading.Lock()
 _started = False
 
@@ -34,7 +35,7 @@ def start_road_names() -> None:
 
 
 def _loop() -> None:
-  global _name, _next, _size
+  global _name, _next, _size, _candidate
   from openpilot.selfdrive.navigation.helpers import latest_gps_source
   from openpilot.selfdrive.ui.ui_state import ui_state
 
@@ -48,6 +49,7 @@ def _loop() -> None:
         with _lock:
           _name = ""
           _next = ""
+          _candidate = ""
           _size = _read_size(params)
         time.sleep(1)
         continue
@@ -56,6 +58,7 @@ def _loop() -> None:
         with _lock:
           _name = ""
           _next = ""
+          _candidate = ""
           _size = _read_size(params)
         time.sleep(1)
         continue
@@ -63,13 +66,27 @@ def _loop() -> None:
       from openpilot.selfdrive.navigation.street_cache import nearest_name, next_name
       # Saved file only. Asking the comma map while driving can freeze the camera.
       found = nearest_name(float(gps.longitude), float(gps.latitude))
-      upcoming = ""
-      if found:
-        upcoming = next_name(float(gps.longitude), float(gps.latitude), float(gps.bearingDeg), found, float(gps.speed))
+      speed = float(gps.speed)
+      # Bearing is unreliable while creeping, and that first guess is the street
+      # you are already on. Keep the last next street through a stop.
+      looked = ""
+      if found and speed >= 3.0:
+        looked = next_name(float(gps.longitude), float(gps.latitude), float(gps.bearingDeg), found, speed)
       with _lock:
         _name = found or ""
-        _next = upcoming or ""
         _size = _read_size(params)
+        if not found:
+          _next = ""
+          _candidate = ""
+        elif looked and looked != found:
+          if looked == _candidate:
+            _next = looked
+          _candidate = looked
+        elif _next == found:
+          _next = ""
+          _candidate = ""
+        else:
+          _candidate = ""
     except Exception:
       with _lock:
         _name = ""
