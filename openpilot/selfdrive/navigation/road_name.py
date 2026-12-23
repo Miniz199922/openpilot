@@ -82,6 +82,10 @@ def _loop() -> None:
           if looked == _candidate:
             _next = looked
           _candidate = looked
+        elif speed >= 3.0:
+          # Moving, and nothing different is ahead. Drop a stale second name.
+          _next = ""
+          _candidate = ""
         elif _next == found:
           _next = ""
           _candidate = ""

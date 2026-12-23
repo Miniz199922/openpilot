@@ -1,9 +1,11 @@
 jvePilot 1.0
 ============
-* On startup the comma waits until it hears the truck. If ACC is already on, it leaves it. If it is off, it presses once, then once more if needed.
+* Coming up ignores a second name for the highway you are already on.
+* Slow in curves drops further, and the set speed comes back after the curve.
 
 Earlier
 =======
+* On startup the comma waits until it hears the truck. If ACC is already on, it leaves it. If it is off, it presses once, then once more if needed.
 * The dash LaneSense button turns comma steering off. Press it again to turn steering back on. It stays that way after a restart.
 
 Chrysler on openpilot 1.0. A White Panda works. Speed is the car's own ACC.

@@ -101,10 +101,13 @@ class Controls:
           break
         if abs(yaw) < 0.02:
           continue
-        v_lim = 2.5 / abs(yaw) - 0.67
+        v_lim = 1.8 / abs(yaw) - 0.67
         if target is None or v_lim < target:
           target = max(0.0, v_lim)
       if target is None:
+        if getattr(self, "_curve_last", None) is not None:
+          self._curve_params.put("CurveTarget", "")
+          self._curve_last = None
         return
       last = getattr(self, "_curve_last", None)
       if last is None or abs(target - last) > 0.4:

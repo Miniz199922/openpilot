@@ -103,7 +103,11 @@ def _ahead_distance(start, end, latitude, longitude, east_scale, forward_east, f
     near, far = (forward0, forward1) if forward0 <= forward1 else (forward1, forward0)
     if far < 30.0 or near > reach:
       return None
-    return max(near, 30.0)
+    # Beside the car, or starting just ahead on the same line. A second name
+    # for this highway, not a new street.
+    if near < 40.0:
+      return None
+    return near
   if right0 * right1 <= 0.0:
     crossed = right0 / (right0 - right1)
     ahead = forward0 + crossed * (forward1 - forward0)
@@ -113,6 +117,9 @@ def _ahead_distance(start, end, latitude, longitude, east_scale, forward_east, f
   closer = max(0.0, min(1.0, -right0 / (right1 - right0)))
   lateral = abs(right0 + closer * (right1 - right0))
   ahead = forward0 + closer * (forward1 - forward0)
+  # The other name of the road you are already on runs alongside, not across.
+  if min(forward0, forward1) < 40.0 and lateral <= 12.0:
+    return None
   if lateral <= 12.0 and 30.0 <= ahead <= reach:
     return ahead
   return None
