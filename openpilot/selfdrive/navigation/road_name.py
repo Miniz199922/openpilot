@@ -42,14 +42,14 @@ def _loop() -> None:
         with _lock:
           _name = ""
           _next = ""
-        time.sleep(2)
+        time.sleep(1)
         continue
       source = latest_gps_source(ui_state.sm)
       if source is None:
         with _lock:
           _name = ""
           _next = ""
-        time.sleep(2)
+        time.sleep(1)
         continue
       gps = ui_state.sm[source]
       from openpilot.selfdrive.navigation.street_cache import nearest_name, next_name
@@ -65,4 +65,4 @@ def _loop() -> None:
       with _lock:
         _name = ""
         _next = ""
-    time.sleep(2)
+    time.sleep(1)

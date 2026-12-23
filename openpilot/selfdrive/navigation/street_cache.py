@@ -64,7 +64,7 @@ def next_name(longitude: float, latitude: float, bearing_deg: float, current: st
   if data is None:
     return ""
   starts, ends, names, grid = data
-  reach = min(200.0, max(80.0, speed_mps * 8.0))
+  reach = min(500.0, max(180.0, speed_mps * 15.0))
   bearing = math.radians(bearing_deg)
   forward_east, forward_north = math.sin(bearing), math.cos(bearing)
   right_east, right_north = math.cos(bearing), -math.sin(bearing)
