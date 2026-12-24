@@ -137,6 +137,7 @@ class CarState(CarStateBase):
       if set_pressed and not getattr(self, "_prev_set", False) and in_drive:
         self.long_enabled = True
         ret.buttonEnable = True
+        # Only set the speed the first time. Later Set presses do not reset it.
         if not hasattr(self, "_long_set_speed") or self._long_set_speed < 1.0:
           self._long_set_speed = max(ret.vEgo, 5.0)
       # +/- while long is on adjusts the set speed, same idea as stock.
