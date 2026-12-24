@@ -181,6 +181,7 @@ class DeveloperLayout(Widget):
       description=lambda: tr("Lowers the ACC set speed for a curve about 10 seconds ahead, then raises it again. Never more than 12 mph under your current speed. Pacifica and Jeep."),
       initial_state=self._params.get_bool("CurveSlow"),
       callback=self._on_curve_slow,
+      enabled=lambda: not self._params.get_bool("AlphaLongitudinalEnabled"),
     )
     self._county_button = button_item(
       lambda: tr("Download this county street name data"),
@@ -338,6 +339,8 @@ class DeveloperLayout(Widget):
       def confirm_callback(result: DialogResult):
         if result == DialogResult.CONFIRM:
           self._params.put_bool("AlphaLongitudinalEnabled", True, block=True)
+          self._params.put_bool("CurveSlow", False, block=True)
+          self._params.put_bool("AccOnStart", False, block=True)
           self._params.remove("CarParams")
           self._params.remove("CarParamsPersistent")
           self._params.put_bool("OnroadCycleRequested", True, block=True)

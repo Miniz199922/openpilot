@@ -134,7 +134,7 @@ class CarState(CarStateBase):
           cloudlog.info("long set: gear=%s in_drive=%s", ret.gearShifter, in_drive)
         except Exception:
           pass
-      if set_pressed and not getattr(self, "_prev_set", False) and in_drive:
+      if set_pressed and not getattr(self, "_prev_set", False) and in_drive and not ret.seatbeltUnlatched:
         self.long_enabled = True
         ret.buttonEnable = True
         # Only set the speed the first time. Later Set presses do not reset it.
@@ -168,7 +168,19 @@ class CarState(CarStateBase):
     # This Jeep still shows about 0.1 mph when it is stopped, so the stock
     # standstill bit never turns on. Treat that as stopped.
     self.das_3 = dict(cp_cruise.vl["DAS_3"])
-    self.acc_accelerating = self.das_3.get("ENGINE_TORQUE_REQUEST_MAX", 0) == 1
+    # Torque inputs for the long calculation, same as the beta.
+    try:
+      self.torqMin = cp_cruise.vl["DAS_3"].get("ENGINE_TORQUE_REQUEST", 0)
+      self.torqMax = cp_cruise.vl["ECM_TRQ"].get("ENGINE_TORQ_MAX", 200)
+      self.transmission_gear = int(cp_cruise.vl["TCM_A7"].get("CurrentGear", 1))
+      self.gasRpm = cp_cruise.vl["ECM_1"].get("ENGINE_RPM", 800)
+      self.engine_torque = cp_cruise.vl["ECM_1"].get("ENGINE_TORQUE", 0)
+    except Exception:
+      self.torqMin = 0
+      self.torqMax = 200
+      self.transmission_gear = 1
+      self.gasRpm = 800
+      self.engine_torque = 0
     self.acc_decelerating = self.das_3.get("ACC_DECEL_REQ", 0) == 1
     self.cruise_active_actual = self.das_3.get("ACC_ACTIVE", 0) == 1
     _stopped_gears = []

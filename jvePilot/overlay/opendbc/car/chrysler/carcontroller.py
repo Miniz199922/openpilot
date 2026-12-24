@@ -247,8 +247,21 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Stronger pull so it reaches the set speed instead of creeping.
-          torque = max(40.0, min(200.0, 50.0 + a_target * 80.0)) if CC.longActive else 40.0
+          # Beta-style torque: mass * accel / axle RPM, clamped to the car's range.
+          try:
+            mass = float(self.CP.mass)
+            gear = max(1, int(getattr(CS, "transmission_gear", 1)))
+            ratios = getattr(self.CP, "gearRatios", [4.7, 2.8, 1.9, 1.4, 1.0, 0.8, 0.7, 0.6])
+            axle = float(getattr(self.CP, "axleRatio", 3.25))
+            final = ratios[min(gear - 1, len(ratios) - 1)] * axle
+            rpm = max(500.0, float(getattr(CS, "gasRpm", 800)))
+            force = mass * max(0.0, a_target)
+            torque = (force * max(CS.out.vEgo, 1.0)) / (rpm / final) if final > 0 else 40.0
+            t_min = float(getattr(CS, "torqMin", 0)) + 1
+            t_max = float(getattr(CS, "torqMax", 200))
+            torque = max(t_min, min(t_max, torque))
+          except Exception:
+            torque = 40.0
           torque_req = True
 
         can_sends.append(chryslercan.das_3_command(
