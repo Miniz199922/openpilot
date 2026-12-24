@@ -102,14 +102,13 @@ static void chrysler_rx_hook(const CANPacket_t *msg) {
     bool cruise_engaged = GET_BIT(msg, 21U);
     bool cruise_available = GET_BIT(msg, 20U);
     // Long brake hold: ACC_DECEL_REQ (bit 36) or ACC_STANDSTILL (bit 5) means we are commanding the stop.
-    // Keep controls so the panda does not drop controlsAllowed and throw Controls Mismatch.
     bool long_holding = GET_BIT(msg, 36U) || GET_BIT(msg, 5U);
+    // Beta style: when long is enabled and stopped or ACC is off, force controls on.
+    const bool long_enabled = (safety_a.setup.alternative_experience & 32U) != 0U;
+    const bool force_long = long_enabled && (!safety.vehicle_moving || !cruise_available);
     // jvePilot: LKAS on whenever ACC is on, without pressing Set.
-    // Brake often knocks ACC active off. Keep the torque frame anyway until the pedal is up.
-    // Pacifica under 39: always-on steers in Drive even if no speed is set.
-    // The white panda lies about speed so the EPS accepts the torque.
     const bool pacifica_always = (safety_setup.chrysler_platform == CHRYSLER_PACIFICA) && safety.vehicle_moving;
-    if (cruise_engaged || cruise_available || jve_brake_latched || pacifica_always || long_holding) {
+    if (cruise_engaged || cruise_available || jve_brake_latched || pacifica_always || long_holding || force_long) {
       enter_controls();
       safety.cruise_engaged_prev = true;
     } else {

@@ -110,6 +110,9 @@ class Car:
       self.RI = RI
 
     self.CP.alternativeExperience = 0
+    # Long on: tell the panda so it keeps controls during a brake hold.
+    if self.params.get_bool("AlphaLongitudinalEnabled"):
+      self.CP.alternativeExperience |= 32
     openpilot_enabled_toggle = self.params.get_bool("OpenpilotEnabledToggle")
     controller_available = self.CI.CC is not None and openpilot_enabled_toggle and not self.CP.dashcamOnly
     self.CP.passive = not controller_available or self.CP.dashcamOnly
