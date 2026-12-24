@@ -338,6 +338,8 @@ class DeveloperLayout(Widget):
       def confirm_callback(result: DialogResult):
         if result == DialogResult.CONFIRM:
           self._params.put_bool("AlphaLongitudinalEnabled", True, block=True)
+          self._params.remove("CarParams")
+          self._params.remove("CarParamsPersistent")
           self._params.put_bool("OnroadCycleRequested", True, block=True)
           self._update_toggles()
         else:
@@ -352,5 +354,7 @@ class DeveloperLayout(Widget):
 
     else:
       self._params.put_bool("AlphaLongitudinalEnabled", False, block=True)
+      self._params.remove("CarParams")
+      self._params.remove("CarParamsPersistent")
       self._params.put_bool("OnroadCycleRequested", True, block=True)
       self._update_toggles()

@@ -110,11 +110,11 @@ class CarInterface(CarInterfaceBase):
       ret.flags |= ChryslerFlags.HAS_BSM.value
 
     # Comma long. Planner owns the speed, path looks like chill mode.
-    # pcmCruise stays on so the rising edge of Set engages, same as the beta.
-    # The truck's ACC stays off. The Jeep gets the accel on DAS_3.
+    # pcmCruise stays True so the rising edge of Set engages, same as the beta.
     ret.alphaLongitudinalAvailable = True
     if _jve_bool("AlphaLongitudinalEnabled"):
       ret.openpilotLongitudinalControl = True
+      ret.pcmCruise = True
       ret.pcmCruiseSpeed = False
 
     return ret
