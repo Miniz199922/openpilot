@@ -115,6 +115,5 @@ class CarInterface(CarInterfaceBase):
     if _jve_bool("AlphaLongitudinalEnabled"):
       ret.openpilotLongitudinalControl = True
       ret.pcmCruise = True
-      ret.pcmCruiseSpeed = False
 
     return ret
