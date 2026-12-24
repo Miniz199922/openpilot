@@ -105,16 +105,17 @@ class CarState(CarStateBase):
     ret.cruiseState.nonAdaptive = cp_cruise.vl["DAS_4"]["ACC_STATE"] in (1, 2)  # 1 NormalCCOn and 2 NormalCCSet
     ret.cruiseState.standstill = cp_cruise.vl["DAS_3"]["ACC_STANDSTILL"] == 1
 
-    # Comma long: Set with ACC off engages the comma, not the truck's ACC.
-    # buttonEnable is the engage path when pcmCruise is off.
+    # Comma long: any set button with ACC off engages, same as the beta.
+    # The rising edge of cruiseState.enabled is what selfdrived engages on.
     try:
       acc_off = cp_cruise.vl["DAS_4"]["ACC_STATE"] == 0
-      set_pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1
+      set_pressed = (cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1 or
+                     cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1 or
+                     cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1)
     except Exception:
       acc_off = False
       set_pressed = False
     if _alpha_long_on() and acc_off:
-      # Gear check uses the current frame so a Set press in Drive is not missed.
       in_drive = ret.gearShifter not in (
         structs.CarState.GearShifter.park,
         structs.CarState.GearShifter.reverse,
@@ -122,7 +123,6 @@ class CarState(CarStateBase):
       )
       if set_pressed and not getattr(self, "_prev_set", False) and in_drive:
         self.long_enabled = True
-        ret.buttonEnable = True
       if ret.brakePressed or (hasattr(self, "acc_cancel") and self.acc_cancel):
         self.long_enabled = False
       if getattr(self, "long_enabled", False):
