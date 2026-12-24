@@ -240,15 +240,14 @@ class CarController(CarControllerBase):
     if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0
 
-      # Long on: the comma owns the speed. Do not cancel once Set has engaged.
-      long_engaged = getattr(CS, "long_enabled", False)
-      if long_engaged:
+      # Long on: the comma owns the speed. Never cancel ACC or LKAS on start.
+      if self._long_on:
         pass
       elif self._lkas_disabled and (CS.out.cruiseState.available or CS.out.cruiseState.enabled):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
 
-      elif CC.cruiseControl.cancel and not long_engaged:
+      elif CC.cruiseControl.cancel and not self._long_on:
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
 
