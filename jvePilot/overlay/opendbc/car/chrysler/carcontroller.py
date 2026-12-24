@@ -219,19 +219,31 @@ class CarController(CarControllerBase):
     # without a set speed. Same idea as the Jeep, which has no 39 block.
     wp_active = lat or (not self._lkas_disabled and self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
-    # Comma long: planner owns the speed. Send its accel on DAS_3 so the Jeep
-    # brakes for a stop and goes on green. Engage stays the normal ACC + Set.
+    # Comma long: planner owns the speed. Send brake or engine torque on DAS_3
+    # so the Jeep both slows for a stop and accelerates when the planner wants to go.
     if CC.longActive and getattr(CS, "das_3", None):
       try:
         a_target = float(CC.actuators.accel)
         stopping = CC.actuators.longControlState == 2
         stop_req = stopping or (CS.out.standstill and a_target <= 0)
         go_req = CS.out.standstill and not stop_req
-        brake = a_target if (stop_req or a_target < -0.3) else None
-        if brake is not None and CS.out.standstill:
-          brake = min(-2.0, brake)
+
+        if stop_req or a_target < -0.25:
+          # brake
+          brake = a_target
+          if CS.out.standstill:
+            brake = min(-2.0, brake)
+          torque = None
+          torque_req = False
+        else:
+          # gas - positive engine torque scaled from the requested accel
+          brake = None
+          # light pull at 0, stronger as accel rises. Clamped to a safe range.
+          torque = max(8.0, min(70.0, 15.0 + a_target * 35.0))
+          torque_req = True
+
         can_sends.append(chryslercan.das_3_command(
-          self.packer, 2, go_req, False, None, None,
+          self.packer, 2, go_req, torque_req, torque, None,
           stop_req, brake, brake is not None, CS.das_3))
       except Exception:
         pass
