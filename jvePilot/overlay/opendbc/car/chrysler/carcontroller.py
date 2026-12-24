@@ -70,8 +70,13 @@ class CarController(CarControllerBase):
     try:
       from openpilot.common.params import Params
       self._acc_on_start = bool(Params().get("AccOnStart", return_default=True))
+      self._long_on = bool(Params().get_bool("AlphaLongitudinalEnabled"))
     except Exception:
       self._acc_on_start = True
+      self._long_on = False
+    # Long on: do not auto-enable ACC. The comma owns the speed.
+    if self._long_on:
+      self._acc_on_start = False
     self.auto_enable_acc = self._acc_on_start
     self._cal_sm = None
     self._cal_status = None
@@ -243,7 +248,7 @@ class CarController(CarControllerBase):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, resume=True))
 
-      elif self.auto_enable_acc and not self._lkas_disabled and self.frame < self._acc_on_until and not CS.out.cruiseState.available:
+      elif self.auto_enable_acc and not self._long_on and not self._lkas_disabled and self.frame < self._acc_on_until and not CS.out.cruiseState.available:
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
       elif CS.out.cruiseState.available:
