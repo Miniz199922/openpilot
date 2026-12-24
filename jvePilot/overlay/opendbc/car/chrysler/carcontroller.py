@@ -205,6 +205,23 @@ class CarController(CarControllerBase):
     # without a set speed. Same idea as the Jeep, which has no 39 block.
     wp_active = lat or (not self._lkas_disabled and self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
+    # Comma long: planner owns the speed. Send its accel on DAS_3 so the Jeep
+    # brakes for a stop and goes on green. Engage stays the normal ACC + Set.
+    if CC.longActive and getattr(CS, "das_3", None):
+      try:
+        a_target = float(CC.actuators.accel)
+        stopping = CC.actuators.longControlState == 2
+        stop_req = stopping or (CS.out.standstill and a_target <= 0)
+        go_req = CS.out.standstill and not stop_req
+        brake = a_target if (stop_req or a_target < -0.3) else None
+        if brake is not None and CS.out.standstill:
+          brake = min(-2.0, brake)
+        can_sends.append(chryslercan.das_3_command(
+          self.packer, 2, go_req, False, None, None,
+          stop_req, brake, brake is not None, CS.das_3))
+      except Exception:
+        pass
+
     # cruise buttons. Not gated on calibration, so ACC still comes on at start.
     if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0

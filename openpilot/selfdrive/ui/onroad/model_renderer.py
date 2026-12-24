@@ -190,8 +190,14 @@ class ModelRenderer(Widget):
       max_distance = np.clip(lead_d - min(lead_d * 0.35, 10.0), 0.0, max_distance)
 
     max_idx = self._get_path_length_idx(path_x_array, max_distance)
+    # Long on: start the path at the hood so the bottom of the screen shows the car.
+    path_pts = self._path.raw_points
+    if ui_state.has_longitudinal_control and path_pts.shape[0] > 1 and path_pts[0, 0] > 0.5:
+      near = path_pts[0].copy()
+      near[0] = 0.0
+      path_pts = np.vstack([near, path_pts])
     self._path.projected_points = self._map_line_to_polygon(
-      self._path.raw_points, 0.9, self._path_offset_z, max_idx, max_distance, allow_invert=False
+      path_pts, 0.9, self._path_offset_z, max_idx + (1 if path_pts is not self._path.raw_points else 0), max_distance, allow_invert=False
     )
     self._path_draw_distance = float(max_distance)
     self._maybe_path_chime()

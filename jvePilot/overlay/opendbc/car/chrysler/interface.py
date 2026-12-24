@@ -109,4 +109,10 @@ class CarInterface(CarInterfaceBase):
     if (0x62cc033 if candidate in CUSW_CARS else 0x2d0) in fingerprint[0]:
       ret.flags |= ChryslerFlags.HAS_BSM.value
 
+    # Comma long. Planner owns the speed, path looks like chill mode.
+    # Engage stays normal: ACC on, then Set. The Jeep gets the accel on DAS_3.
+    ret.alphaLongitudinalAvailable = True
+    if _jve_bool("AlphaLongitudinalEnabled"):
+      ret.openpilotLongitudinalControl = True
+
     return ret
