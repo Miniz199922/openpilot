@@ -115,6 +115,13 @@ class CarState(CarStateBase):
     except Exception:
       acc_off = False
       set_pressed = False
+    if _alpha_long_on():
+      try:
+        from openpilot.common.swaglog import cloudlog
+        if set_pressed and not getattr(self, "_prev_set", False):
+          cloudlog.info("long set press: acc_off=%s gear=%s", acc_off, ret.gearShifter)
+      except Exception:
+        pass
     if _alpha_long_on() and acc_off:
       in_drive = ret.gearShifter not in (
         structs.CarState.GearShifter.park,
