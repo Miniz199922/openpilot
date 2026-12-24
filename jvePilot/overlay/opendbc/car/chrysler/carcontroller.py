@@ -178,14 +178,23 @@ class CarController(CarControllerBase):
     self._prev_down = bool(getattr(CS, "acc_set_down", False))
 
   def _steer_switch(self, CS):
-    """Dash LKAS button toggles comma steering and ACC, and is remembered."""
+    """Dash LKAS button toggles comma steering and ACC, and is remembered.
+    Long on: ACC stays off, but steering stays on. The comma sends the torque."""
     try:
       if self._lkas_params is None:
         from openpilot.common.params import Params
         self._lkas_params = Params()
-        self._lkas_disabled = bool(self._lkas_params.get_bool("LkasDisabled"))
-        if self._lkas_disabled:
+        if self._long_on:
+          self._lkas_disabled = False
           self.auto_enable_acc = False
+        else:
+          self._lkas_disabled = bool(self._lkas_params.get_bool("LkasDisabled"))
+          if self._lkas_disabled:
+            self.auto_enable_acc = False
+      if self._long_on:
+        self._lkas_disabled = False
+        self.auto_enable_acc = False
+        return
       pressed = bool(getattr(CS, "lkas_button", False))
       if pressed and not self._lkas_button_prev:
         self._lkas_disabled = not self._lkas_disabled
