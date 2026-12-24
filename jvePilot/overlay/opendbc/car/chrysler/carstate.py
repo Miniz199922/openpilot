@@ -177,7 +177,9 @@ class CarState(CarStateBase):
         ret.cruiseState.enabled = True
         ret.cruiseState.available = True
         ret.cruiseState.nonAdaptive = False
-        ret.cruiseState.speed = getattr(self, "_long_set_speed", max(ret.vEgo, 5.0))
+        spd = getattr(self, "_long_set_speed", max(ret.vEgo, 5.0))
+        ret.cruiseState.speed = spd
+        ret.cruiseState.speedCluster = spd
     else:
       self.long_enabled = False
     self._prev_set = set_pressed
