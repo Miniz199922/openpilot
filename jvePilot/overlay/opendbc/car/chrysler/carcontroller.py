@@ -247,8 +247,8 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Stronger pull so it can reach the set speed. Clamped higher.
-          torque = max(20.0, min(150.0, 30.0 + a_target * 60.0)) if CC.longActive else 25.0
+          # Stronger pull so it reaches the set speed instead of creeping.
+          torque = max(40.0, min(200.0, 50.0 + a_target * 80.0)) if CC.longActive else 40.0
           torque_req = True
 
         can_sends.append(chryslercan.das_3_command(

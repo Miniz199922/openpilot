@@ -171,7 +171,13 @@ class Controls:
         self._lkas_disabled = bool(self.params.get_bool("LkasDisabled"))
       except Exception:
         self._lkas_disabled = False
-    CC.latActive = (self.sm['selfdriveState'].active or acc_on or pacifica_always) and not steer_blocked and \
+    # Long on: steer over ~4 mph in Drive without Set, same idea as chill.
+    long_always = False
+    try:
+      long_always = bool(self.params.get_bool("AlphaLongitudinalEnabled")) and in_drive and CS.vEgo > 1.8 and not CS.seatbeltUnlatched
+    except Exception:
+      pass
+    CC.latActive = (self.sm['selfdriveState'].active or acc_on or pacifica_always or long_always) and not steer_blocked and \
                    not self._lkas_disabled and \
                    (not standstill or self.CP.steerAtStandstill)
     CC.longActive = CC.enabled and not any(e.overrideLongitudinal for e in self.sm['onroadEvents']) and self.CP.openpilotLongitudinalControl
