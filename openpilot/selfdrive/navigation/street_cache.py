@@ -10,7 +10,7 @@ from openpilot.common.hardware import PC
 from openpilot.common.hardware.hw import Paths
 
 MAX_DISTANCE_M = 20.0
-MAX_PIECES = 400000
+MAX_PIECES = 1500000
 SAVE_EVERY = 5
 _cache = None
 _mtime = None
