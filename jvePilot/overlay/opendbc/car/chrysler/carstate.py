@@ -139,17 +139,38 @@ class CarState(CarStateBase):
         ret.buttonEnable = True
         # Always capture the current speed on Set, same as stock.
         self._long_set_speed = max(ret.vEgo, 5.0)
-      # +/- while long is on adjusts the set speed, same idea as stock.
+      # +/- while long is on. Short press is 1 mph, long press is 5 mph.
       if getattr(self, "long_enabled", False):
         try:
           up = cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1
           down = cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1
         except Exception:
           up = down = False
+        # Track hold time. A short tap is 1 mph. Held past ~0.4 s is 5 mph.
         if up and not getattr(self, "_prev_up", False):
+          self._up_hold = 1
+        elif up:
+          self._up_hold = getattr(self, "_up_hold", 0) + 1
+          if self._up_hold == 40:  # ~0.4 s at 100 Hz
+            self._long_set_speed = getattr(self, "_long_set_speed", 5.0) + 2.235  # +5 mph
+        elif getattr(self, "_up_hold", 0) > 0 and getattr(self, "_up_hold", 0) < 40:
           self._long_set_speed = getattr(self, "_long_set_speed", 5.0) + 0.447  # +1 mph
+          self._up_hold = 0
+        else:
+          self._up_hold = 0
+
         if down and not getattr(self, "_prev_down", False):
+          self._down_hold = 1
+        elif down:
+          self._down_hold = getattr(self, "_down_hold", 0) + 1
+          if self._down_hold == 40:
+            self._long_set_speed = max(0.0, getattr(self, "_long_set_speed", 5.0) - 2.235)
+        elif getattr(self, "_down_hold", 0) > 0 and getattr(self, "_down_hold", 0) < 40:
           self._long_set_speed = max(0.0, getattr(self, "_long_set_speed", 5.0) - 0.447)
+          self._down_hold = 0
+        else:
+          self._down_hold = 0
+
         self._prev_up = up
         self._prev_down = down
       if ret.brakePressed or (hasattr(self, "acc_cancel") and self.acc_cancel):
