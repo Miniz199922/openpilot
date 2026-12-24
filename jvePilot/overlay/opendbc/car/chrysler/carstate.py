@@ -137,12 +137,16 @@ class CarState(CarStateBase):
       if set_pressed and not getattr(self, "_prev_set", False) and in_drive:
         self.long_enabled = True
         ret.buttonEnable = True
+        # Fill MAX with current speed (or a floor) so the set speed is visible.
+        if not hasattr(self, "_long_set_speed") or self._long_set_speed < 1.0:
+          self._long_set_speed = max(ret.vEgo, 5.0)
       if ret.brakePressed or (hasattr(self, "acc_cancel") and self.acc_cancel):
         self.long_enabled = False
       if getattr(self, "long_enabled", False):
         ret.cruiseState.enabled = True
         ret.cruiseState.available = True
         ret.cruiseState.nonAdaptive = False
+        ret.cruiseState.speed = getattr(self, "_long_set_speed", max(ret.vEgo, 5.0))
     else:
       self.long_enabled = False
     self._prev_set = set_pressed

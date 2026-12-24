@@ -214,32 +214,38 @@ class CarController(CarControllerBase):
     relax = self._relax_wheel(CS)
     # latActive is what actually carries the path torque. The control bit alone
     # only makes this EPS stiff, which is the heavy wheel that does not follow.
+    # Long on: also steer over ~4 mph in Drive without Set, same idea as chill.
     lat = bool(CC.latActive) and self._calibration_done() and not relax and not self._lkas_disabled
+    if self._long_on and not self._lkas_disabled and self._calibration_done() and not relax:
+      try:
+        in_drive = CS.out.gearShifter in _DRIVE_GEARS
+        if in_drive and CS.out.vEgo > 1.8:
+          lat = True
+      except Exception:
+        pass
     # Pacifica under 39: keep the white panda lying so always-on steers
     # without a set speed. Same idea as the Jeep, which has no 39 block.
     wp_active = lat or (not self._lkas_disabled and self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
     # Comma long: planner owns the speed. Send brake or engine torque on DAS_3
     # so the Jeep both slows for a stop and accelerates when the planner wants to go.
-    if CC.longActive and getattr(CS, "das_3", None):
+    # Also keep ACC_ACTIVE set so the panda does not drop controlsAllowed.
+    if self._long_on and getattr(CS, "das_3", None) and getattr(CS, "long_enabled", False):
       try:
-        a_target = float(CC.actuators.accel)
-        stopping = CC.actuators.longControlState == 2
+        a_target = float(CC.actuators.accel) if CC.longActive else 0.0
+        stopping = CC.actuators.longControlState == 2 if CC.longActive else False
         stop_req = stopping or (CS.out.standstill and a_target <= 0)
         go_req = CS.out.standstill and not stop_req
 
         if stop_req or a_target < -0.25:
-          # brake
-          brake = a_target
+          brake = a_target if CC.longActive else -0.5
           if CS.out.standstill:
             brake = min(-2.0, brake)
           torque = None
           torque_req = False
         else:
-          # gas - positive engine torque scaled from the requested accel
           brake = None
-          # light pull at 0, stronger as accel rises. Clamped to a safe range.
-          torque = max(8.0, min(70.0, 15.0 + a_target * 35.0))
+          torque = max(8.0, min(70.0, 15.0 + a_target * 35.0)) if CC.longActive else 12.0
           torque_req = True
 
         can_sends.append(chryslercan.das_3_command(
@@ -317,8 +323,8 @@ class CarController(CarControllerBase):
       if CS.lkas_car_model != -1:
         lat_available = lat and CS.out.gearShifter in _DRIVE_GEARS
         cruise_available = bool(CS.out.cruiseState.available)
-        # Long on: show the LKAS light as ready even before Set, so the dash does not turn it off.
-        hud_active = (lat and self.lkas_control_bit_prev) or self._long_on
+        # Long on: show green only while actually steering in Drive, same as chill.
+        hud_active = lat and self.lkas_control_bit_prev
         can_sends.append(chryslercan.create_lkas_hud(
           self.packer, self.CP, hud_active, CC.hudControl.visualAlert,
           self.hud_count, CS.lkas_car_model, CS.auto_high_beam,
