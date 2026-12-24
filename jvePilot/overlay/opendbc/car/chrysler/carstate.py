@@ -292,7 +292,23 @@ class CarState(CarStateBase):
       except Exception:
         self.lkas_heartbit = None
 
-    ret.buttonEvents = create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise})
+    # Cruise buttons so +/- can change the set speed.
+    button_events = []
+    try:
+      for btn_type, sig in (
+        (structs.CarState.ButtonEvent.Type.accelCruise, "ACC_Accel"),
+        (structs.CarState.ButtonEvent.Type.decelCruise, "ACC_Decel"),
+        (structs.CarState.ButtonEvent.Type.resumeCruise, "ACC_Resume"),
+        (structs.CarState.ButtonEvent.Type.cancel, "ACC_Cancel"),
+      ):
+        pressed = cp.vl["CRUISE_BUTTONS"][sig] == 1
+        prev = getattr(self, f"_prev_{sig}", False)
+        if pressed != prev:
+          button_events.append(structs.CarState.ButtonEvent(type=btn_type, pressed=pressed))
+        setattr(self, f"_prev_{sig}", pressed)
+    except Exception:
+      pass
+    ret.buttonEvents = button_events
 
     return ret
 
