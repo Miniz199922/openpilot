@@ -7,6 +7,14 @@ from opendbc.car.interfaces import CarStateBase
 ButtonType = structs.CarState.ButtonEvent.Type
 
 
+def _alpha_long_on():
+  try:
+    from openpilot.common.params import Params
+    return Params().get_bool("AlphaLongitudinalEnabled")
+  except Exception:
+    return False
+
+
 class CarState(CarStateBase):
   def __init__(self, CP):
     super().__init__(CP)
@@ -34,6 +42,8 @@ class CarState(CarStateBase):
     self.acc_decelerating = False
     self.cruise_active_actual = False
     self.forward_gear = False
+    self.long_enabled = False
+    self._prev_set = False
     self._brake_hold_on = False
     self._bh_params = None
     self._bh_frame = 0
@@ -94,6 +104,28 @@ class CarState(CarStateBase):
     ret.cruiseState.speed = cp_cruise.vl["DAS_4"]["ACC_SET_SPEED_KPH"] * CV.KPH_TO_MS
     ret.cruiseState.nonAdaptive = cp_cruise.vl["DAS_4"]["ACC_STATE"] in (1, 2)  # 1 NormalCCOn and 2 NormalCCSet
     ret.cruiseState.standstill = cp_cruise.vl["DAS_3"]["ACC_STANDSTILL"] == 1
+
+    # Comma long: Set with ACC off engages the comma, not the truck's ACC.
+    # The rising edge of cruiseState.enabled is what selfdrived engages on.
+    try:
+      acc_off = cp_cruise.vl["DAS_4"]["ACC_STATE"] == 0
+      set_pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1
+    except Exception:
+      acc_off = False
+      set_pressed = False
+    if _alpha_long_on() and acc_off:
+      if set_pressed and not getattr(self, "_prev_set", False) and self.forward_gear:
+        self.long_enabled = True
+      if ret.brakePressed or (hasattr(self, "acc_cancel") and self.acc_cancel):
+        self.long_enabled = False
+      if getattr(self, "long_enabled", False):
+        ret.cruiseState.enabled = True
+        ret.cruiseState.available = True
+        ret.cruiseState.nonAdaptive = False
+    else:
+      self.long_enabled = False
+    self._prev_set = set_pressed
+
     # jve brake hold. Same idea as feature/brake-hold. Steering does not use this.
     # This Jeep still shows about 0.1 mph when it is stopped, so the stock
     # standstill bit never turns on. Treat that as stopped.
