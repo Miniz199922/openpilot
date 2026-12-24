@@ -305,15 +305,17 @@ class CarController(CarControllerBase):
       if CS.lkas_car_model != -1:
         lat_available = lat and CS.out.gearShifter in _DRIVE_GEARS
         cruise_available = bool(CS.out.cruiseState.available)
+        # Long on: show the LKAS light as ready even before Set, so the dash does not turn it off.
+        hud_active = (lat and self.lkas_control_bit_prev) or self._long_on
         can_sends.append(chryslercan.create_lkas_hud(
-          self.packer, self.CP, lat and self.lkas_control_bit_prev, CC.hudControl.visualAlert,
+          self.packer, self.CP, hud_active, CC.hudControl.visualAlert,
           self.hud_count, CS.lkas_car_model, CS.auto_high_beam,
           lat_available, cruise_available))
         self.hud_count += 1
 
     if self.frame % 10 == 0 and self.CP.carFingerprint not in RAM_CARS:
       try:
-        heart = chryslercan.create_lkas_heartbit(self.packer, self._lkas_disabled, getattr(CS, "lkas_heartbit", None))
+        heart = chryslercan.create_lkas_heartbit(self.packer, False if self._long_on else self._lkas_disabled, getattr(CS, "lkas_heartbit", None))
         if heart is not None:
           can_sends.append(heart)
       except Exception:
