@@ -116,6 +116,7 @@ class CarState(CarStateBase):
     if _alpha_long_on() and acc_off:
       if set_pressed and not getattr(self, "_prev_set", False) and self.forward_gear:
         self.long_enabled = True
+        ret.buttonEnable = True
       if ret.brakePressed or (hasattr(self, "acc_cancel") and self.acc_cancel):
         self.long_enabled = False
       if getattr(self, "long_enabled", False):
