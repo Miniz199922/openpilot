@@ -121,6 +121,12 @@ class CarState(CarStateBase):
         structs.CarState.GearShifter.reverse,
         structs.CarState.GearShifter.neutral,
       )
+      if set_pressed and not getattr(self, "_prev_set", False):
+        try:
+          from openpilot.common.swaglog import cloudlog
+          cloudlog.info("long set: gear=%s in_drive=%s", ret.gearShifter, in_drive)
+        except Exception:
+          pass
       if set_pressed and not getattr(self, "_prev_set", False) and in_drive:
         self.long_enabled = True
       if ret.brakePressed or (hasattr(self, "acc_cancel") and self.acc_cancel):
