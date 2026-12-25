@@ -247,7 +247,7 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Beta-style torque with smoothing so it does not hunt.
+          # Beta-style torque with under-accel adjust so it actually reaches the speed.
           try:
             mass = float(self.CP.mass)
             gear = max(1, int(getattr(CS, "transmission_gear", 1)))
@@ -259,14 +259,21 @@ class CarController(CarControllerBase):
             axle_rpm = rpm / final if final > 0 else 100.0
             raw = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
             t_min = float(getattr(CS, "torqMin", 10)) + 5
-            t_max = max(t_min + 30, float(getattr(CS, "torqMax", 250)))
-            raw = max(t_min, min(t_max, raw))
-            # Smooth so it does not oscillate around the set speed.
+            t_max = max(t_min + 50, float(getattr(CS, "torqMax", 300)))
+            # Add torque if we are not accelerating enough, like the beta.
+            under = a_target - CS.out.aEgo
+            adj = getattr(self, "_torq_adj", 0.0)
+            if under > 0.2:
+              adj = min(t_max * 0.4, adj + under * 2.0)
+            else:
+              adj = max(0.0, adj - 0.5)
+            self._torq_adj = adj
+            raw = max(t_min, min(t_max, raw + adj))
             prev = getattr(self, "_prev_torque", raw)
-            torque = prev * 0.85 + raw * 0.15
+            torque = prev * 0.7 + raw * 0.3
             self._prev_torque = torque
           except Exception:
-            torque = 50.0
+            torque = 60.0
           torque_req = True
 
         can_sends.append(chryslercan.das_3_command(
