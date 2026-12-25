@@ -254,18 +254,19 @@ class CarController(CarControllerBase):
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
             prev_t = getattr(self, "_smooth_torque", 0.0)
-            if gap > 1.0:
+            if gap > 0.8:
               mass = float(self.CP.mass)
               gear = max(1, int(getattr(CS, "transmission_gear", 1)))
               ratios = getattr(self.CP, "gearRatios", [4.7, 2.8, 1.9, 1.4, 1.0, 0.8, 0.7, 0.6])
               axle = float(getattr(self.CP, "axleRatio", 3.25))
               final = ratios[min(gear - 1, len(ratios) - 1)] * axle
-              rpm = max(800.0, float(getattr(CS, "gasRpm", 1000)))
-              # Stronger pull when well under the set speed.
-              force = mass * max(0.6, a_target + min(gap * 0.15, 1.0))
-              axle_rpm = rpm / final if final > 0 else 150.0
-              raw = max(60.0, min(450.0, (force * max(CS.out.vEgo, 4.0)) / axle_rpm))
-              torque = prev_t * 0.6 + raw * 0.4
+              rpm = max(700.0, float(getattr(CS, "gasRpm", 900)))
+              # Match beta: use car's reported max, request hard when under.
+              t_max = max(200.0, float(getattr(CS, "torqMax", 800)))
+              force = mass * max(0.8, a_target + min(gap * 0.2, 1.5))
+              axle_rpm = rpm / final if final > 0 else 120.0
+              raw = max(80.0, min(t_max, (force * max(CS.out.vEgo, 5.0)) / axle_rpm))
+              torque = prev_t * 0.4 + raw * 0.6
               self._smooth_torque = torque
               torque_req = True
               brake = None
