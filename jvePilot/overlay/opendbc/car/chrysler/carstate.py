@@ -135,10 +135,12 @@ class CarState(CarStateBase):
         except Exception:
           pass
       if set_pressed and not getattr(self, "_prev_set", False) and in_drive and not ret.seatbeltUnlatched:
+        was_on = getattr(self, "long_enabled", False)
         self.long_enabled = True
         ret.buttonEnable = True
-        # Always capture the current speed on Set, same as stock.
-        self._long_set_speed = max(ret.vEgo, 5.0)
+        # Only capture the speed on the first engage. Later presses are +/-.
+        if not was_on:
+          self._long_set_speed = max(ret.vEgo, 5.0)
       # +/- while long is on. Short press is 1 mph, long press is 5 mph.
       if getattr(self, "long_enabled", False):
         try:
