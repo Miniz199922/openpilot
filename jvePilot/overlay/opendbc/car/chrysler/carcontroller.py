@@ -261,10 +261,11 @@ class CarController(CarControllerBase):
               axle = float(getattr(self.CP, "axleRatio", 3.25))
               final = ratios[min(gear - 1, len(ratios) - 1)] * axle
               rpm = max(800.0, float(getattr(CS, "gasRpm", 1000)))
-              force = mass * max(0.3, a_target)
+              # Stronger pull when well under the set speed.
+              force = mass * max(0.6, a_target + min(gap * 0.15, 1.0))
               axle_rpm = rpm / final if final > 0 else 150.0
-              raw = max(30.0, min(300.0, (force * max(CS.out.vEgo, 3.0)) / axle_rpm))
-              torque = prev_t * 0.8 + raw * 0.2
+              raw = max(60.0, min(450.0, (force * max(CS.out.vEgo, 4.0)) / axle_rpm))
+              torque = prev_t * 0.6 + raw * 0.4
               self._smooth_torque = torque
               torque_req = True
               brake = None

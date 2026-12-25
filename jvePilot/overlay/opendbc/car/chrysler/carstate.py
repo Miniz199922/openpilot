@@ -143,22 +143,26 @@ class CarState(CarStateBase):
           self._long_set_speed = max(ret.vEgo, 5.0)
         elif not was_on and getattr(self, "_long_set_speed", 0) < 1.0:
           self._long_set_speed = max(ret.vEgo, 5.0)
-      # +/- while long is on. Short press is 1 mph, long press is 5 mph.
+      # +/- while long is on. If you are way over the set speed, capture it. Otherwise 1 or 5.
       if getattr(self, "long_enabled", False):
         try:
           up = cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1
           down = cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1
         except Exception:
           up = down = False
-        # Track hold time. A short tap is 1 mph. Held past ~0.4 s is 5 mph.
-        if up and not getattr(self, "_prev_up", False):
+        cur = getattr(self, "_long_set_speed", 5.0)
+        # If you sped up manually and press +, jump to current speed.
+        if up and not getattr(self, "_prev_up", False) and ret.vEgo > cur + 2.0:
+          self._long_set_speed = ret.vEgo
+          self._up_hold = 0
+        elif up and not getattr(self, "_prev_up", False):
           self._up_hold = 1
         elif up:
           self._up_hold = getattr(self, "_up_hold", 0) + 1
-          if self._up_hold == 40:  # ~0.4 s at 100 Hz
-            self._long_set_speed = getattr(self, "_long_set_speed", 5.0) + 2.235  # +5 mph
+          if self._up_hold == 40:
+            self._long_set_speed = cur + 2.235
         elif getattr(self, "_up_hold", 0) > 0 and getattr(self, "_up_hold", 0) < 40:
-          self._long_set_speed = getattr(self, "_long_set_speed", 5.0) + 0.447  # +1 mph
+          self._long_set_speed = cur + 0.447
           self._up_hold = 0
         else:
           self._up_hold = 0
@@ -168,9 +172,9 @@ class CarState(CarStateBase):
         elif down:
           self._down_hold = getattr(self, "_down_hold", 0) + 1
           if self._down_hold == 40:
-            self._long_set_speed = max(0.0, getattr(self, "_long_set_speed", 5.0) - 2.235)
+            self._long_set_speed = max(0.0, cur - 2.235)
         elif getattr(self, "_down_hold", 0) > 0 and getattr(self, "_down_hold", 0) < 40:
-          self._long_set_speed = max(0.0, getattr(self, "_long_set_speed", 5.0) - 0.447)
+          self._long_set_speed = max(0.0, cur - 0.447)
           self._down_hold = 0
         else:
           self._down_hold = 0
