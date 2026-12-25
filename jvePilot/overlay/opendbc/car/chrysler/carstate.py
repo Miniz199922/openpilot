@@ -109,7 +109,8 @@ class CarState(CarStateBase):
     # The rising edge of cruiseState.enabled is what selfdrived engages on.
     try:
       acc_off = cp_cruise.vl["DAS_4"]["ACC_STATE"] == 0
-      set_pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1
+      set_pressed = (cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1 or
+                     cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1)
     except Exception:
       acc_off = False
       set_pressed = False

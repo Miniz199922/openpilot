@@ -247,21 +247,23 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Beta-style torque: mass * accel / axle RPM, clamped to the car's range.
+          # Beta-style: force from mass * accel, converted to engine torque.
           try:
             mass = float(self.CP.mass)
             gear = max(1, int(getattr(CS, "transmission_gear", 1)))
             ratios = getattr(self.CP, "gearRatios", [4.7, 2.8, 1.9, 1.4, 1.0, 0.8, 0.7, 0.6])
             axle = float(getattr(self.CP, "axleRatio", 3.25))
             final = ratios[min(gear - 1, len(ratios) - 1)] * axle
-            rpm = max(500.0, float(getattr(CS, "gasRpm", 800)))
-            force = mass * max(0.0, a_target)
-            torque = (force * max(CS.out.vEgo, 1.0)) / (rpm / final) if final > 0 else 40.0
-            t_min = float(getattr(CS, "torqMin", 0)) + 1
-            t_max = float(getattr(CS, "torqMax", 200))
+            rpm = max(600.0, float(getattr(CS, "gasRpm", 1000)))
+            # force = mass * accel. torque = force * speed / axle_rpm
+            force = mass * max(0.1, a_target)
+            axle_rpm = rpm / final if final > 0 else 100.0
+            torque = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
+            t_min = float(getattr(CS, "torqMin", 10)) + 5
+            t_max = max(t_min + 20, float(getattr(CS, "torqMax", 250)))
             torque = max(t_min, min(t_max, torque))
           except Exception:
-            torque = 40.0
+            torque = 60.0
           torque_req = True
 
         can_sends.append(chryslercan.das_3_command(
