@@ -247,40 +247,40 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Use the displayed set speed (cruiseState.speed), not the internal one.
+          # Smooth transitions so it does not hunt between gas and brake.
           try:
             set_ms = float(CS.out.cruiseState.speed)
             if set_ms < 1.0:
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
-            if gap > 0.5:
+            prev_t = getattr(self, "_smooth_torque", 0.0)
+            if gap > 1.0:
               mass = float(self.CP.mass)
               gear = max(1, int(getattr(CS, "transmission_gear", 1)))
               ratios = getattr(self.CP, "gearRatios", [4.7, 2.8, 1.9, 1.4, 1.0, 0.8, 0.7, 0.6])
               axle = float(getattr(self.CP, "axleRatio", 3.25))
               final = ratios[min(gear - 1, len(ratios) - 1)] * axle
               rpm = max(800.0, float(getattr(CS, "gasRpm", 1000)))
-              force = mass * max(0.4, a_target)
+              force = mass * max(0.3, a_target)
               axle_rpm = rpm / final if final > 0 else 150.0
-              torque = max(50.0, min(400.0, (force * max(CS.out.vEgo, 3.0)) / axle_rpm))
+              raw = max(30.0, min(300.0, (force * max(CS.out.vEgo, 3.0)) / axle_rpm))
+              torque = prev_t * 0.8 + raw * 0.2
+              self._smooth_torque = torque
               torque_req = True
               brake = None
-            elif gap < -0.5:
-              brake = max(-2.5, gap * 0.5)
+            elif gap < -1.0:
+              brake = max(-1.5, gap * 0.3)
               torque = None
               torque_req = False
+              self._smooth_torque = prev_t * 0.7
             else:
-              torque = 25.0
+              # Close. Ease off instead of switching.
+              torque = prev_t * 0.9 if prev_t > 10 else 20.0
+              self._smooth_torque = torque
               torque_req = True
               brake = None
-            if self.frame % 50 == 0:
-              try:
-                from openpilot.common.swaglog import cloudlog
-                cloudlog.info("long torq: set=%.1f vEgo=%.1f gap=%.1f torque=%s", set_ms*2.237, CS.out.vEgo*2.237, gap, torque)
-              except Exception:
-                pass
           except Exception:
-            torque = 60.0
+            torque = 40.0
             torque_req = True
             brake = None
 
