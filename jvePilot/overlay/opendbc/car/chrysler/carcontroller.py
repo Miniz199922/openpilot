@@ -247,7 +247,7 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Beta numbers: coast 2 mph, drag + mass torque, slow adjust.
+          # Beta: coast, gas with drag/pitch, smooth brake, downshift if stuck.
           try:
             mass = float(self.CP.mass)
             gear = max(1, int(getattr(CS, "transmission_gear", 1)))
@@ -257,49 +257,74 @@ class CarController(CarControllerBase):
             rpm = max(600.0, float(getattr(CS, "gasRpm", 1000)))
             set_ms = getattr(CS, "_long_set_speed", CS.out.vEgo)
             gap = set_ms - CS.out.vEgo
-            # Beta COAST_WINDOW = 2 mph
+            pitch = CC.orientationNED[1] if len(CC.orientationNED) > 1 else 0.0
+            hybrid = self.CP.carFingerprint in (CAR.CHRYSLER_PACIFICA_2018_HYBRID, CAR.CHRYSLER_PACIFICA_2019_HYBRID) if hasattr(CAR, "CHRYSLER_PACIFICA_2018_HYBRID") else False
             if abs(gap) < 0.894:
               self._torq_adj = max(0.0, getattr(self, "_torq_adj", 0.0) - 0.35)
               self._prev_torque = getattr(self, "_prev_torque", 0.0) * 0.9
               torque = self._prev_torque if self._prev_torque > 5 else None
               torque_req = torque is not None
               brake = None
+              self._max_gear = None
             elif a_target < -0.2:
-              brake = max(-3.5, round(a_target, 2))
+              # Smooth brake ramp like beta.
+              target_brk = max(-3.5, round(a_target, 2))
+              last = getattr(self, "_last_brake", 0.0)
+              if last > target_brk:
+                brake = max(target_brk, last - 0.06)
+              else:
+                brake = min(target_brk, last + 0.06)
+              self._last_brake = brake
               torque = None
               torque_req = False
               self._torq_adj = 0.0
               self._prev_torque = 0.0
+              self._max_gear = None
             else:
-              # Beta torque: (mass * accel + drag) * speed / axle_rpm
+              # Drag with pitch, then torque.
               drag = 0.5 * 1.208 * 1.225 * (CS.out.vEgo ** 2)
               if CS.out.vEgo < 2.235:
                 drag += (46.31 / 5500.0) * mass * 9.81
+              drag += mass * 9.81 * pitch
               force = mass * max(0.05, a_target) + drag
-              axle_rpm = rpm / final if final > 0 else 100.0
-              raw = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
+              if hybrid:
+                raw = force * 0.36
+              else:
+                axle_rpm = rpm / final if final > 0 else 100.0
+                raw = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
               t_min = float(getattr(CS, "torqMin", 10)) + 1
               t_max = max(t_min + 40, float(getattr(CS, "torqMax", 250)))
               under = a_target - CS.out.aEgo
               adj = getattr(self, "_torq_adj", 0.0)
+              frames = getattr(self, "_under_frames", 0)
               if under > 0.3 and gap > 1.5:
                 adj = min(t_max * 0.3, adj + under)
+                frames += 1
               else:
                 adj = max(0.0, adj - 0.35)
+                frames = 0
               self._torq_adj = adj
+              self._under_frames = frames
               raw = max(t_min, min(t_max, raw + adj))
+              # Downshift if stuck accelerating in a high gear.
+              if frames > 200 and gear > 3 and rpm < 4500 and raw > t_max * 0.95:
+                self._max_gear = gear - 1
+              else:
+                self._max_gear = None
               prev = getattr(self, "_prev_torque", raw)
               torque = prev * 0.85 + raw * 0.15
               self._prev_torque = torque
               torque_req = True
               brake = None
+              self._last_brake = 0.0
           except Exception:
             torque = 40.0
             torque_req = True
             brake = None
+            self._max_gear = None
 
         can_sends.append(chryslercan.das_3_command(
-          self.packer, 2, go_req, torque_req, torque, None,
+          self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
           stop_req, brake, brake is not None, CS.das_3))
       except Exception:
         pass
