@@ -247,59 +247,39 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Use the set speed directly. Brake when over, gas when under, coast only very close.
+          # Simple: under set speed = gas, over = brake. No coast zone blocking accel.
           try:
-            mass = float(self.CP.mass)
-            gear = max(1, int(getattr(CS, "transmission_gear", 1)))
-            ratios = getattr(self.CP, "gearRatios", [4.7, 2.8, 1.9, 1.4, 1.0, 0.8, 0.7, 0.6])
-            axle = float(getattr(self.CP, "axleRatio", 3.25))
-            final = ratios[min(gear - 1, len(ratios) - 1)] * axle
-            rpm = max(600.0, float(getattr(CS, "gasRpm", 1000)))
-            set_ms = float(getattr(CS, "_long_set_speed", CS.out.vEgo))
-            gap = set_ms - CS.out.vEgo  # positive = under set
-            if gap < -0.5:
-              # Over set speed. Brake to come back.
-              brake = max(-2.0, gap * 0.8)
-              torque = None
-              torque_req = False
-              self._torq_adj = 0.0
-              self._prev_torque = 0.0
-              self._max_gear = None
-            elif abs(gap) < 0.45:
-              # Very close. Coast.
-              self._torq_adj = max(0.0, getattr(self, "_torq_adj", 0.0) - 0.5)
-              self._prev_torque = getattr(self, "_prev_torque", 0.0) * 0.85
-              torque = self._prev_torque if self._prev_torque > 8 else None
-              torque_req = torque is not None
-              brake = None
-              self._max_gear = None
-            else:
-              # Under set speed. Push.
-              drag = 0.5 * 1.208 * 1.225 * (CS.out.vEgo ** 2)
-              force = mass * max(0.15, a_target) + drag
-              axle_rpm = rpm / final if final > 0 else 100.0
-              raw = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
-              t_min = float(getattr(CS, "torqMin", 15)) + 5
-              t_max = max(t_min + 60, float(getattr(CS, "torqMax", 300)))
-              under = max(0.0, a_target - CS.out.aEgo)
-              adj = getattr(self, "_torq_adj", 0.0)
-              if gap > 1.0 and under > 0.1:
-                adj = min(t_max * 0.4, adj + under * 2.0)
-              else:
-                adj = max(0.0, adj - 0.5)
-              self._torq_adj = adj
-              raw = max(t_min, min(t_max, raw + adj))
-              prev = getattr(self, "_prev_torque", raw)
-              torque = prev * 0.7 + raw * 0.3
-              self._prev_torque = torque
+            set_ms = float(getattr(CS, "_long_set_speed", 0))
+            if set_ms < 1.0:
+              set_ms = max(CS.out.vEgo, 5.0)
+            gap = set_ms - CS.out.vEgo
+            if gap > 0.3:
+              # Under. Send real torque.
+              mass = float(self.CP.mass)
+              gear = max(1, int(getattr(CS, "transmission_gear", 1)))
+              ratios = getattr(self.CP, "gearRatios", [4.7, 2.8, 1.9, 1.4, 1.0, 0.8, 0.7, 0.6])
+              axle = float(getattr(self.CP, "axleRatio", 3.25))
+              final = ratios[min(gear - 1, len(ratios) - 1)] * axle
+              rpm = max(800.0, float(getattr(CS, "gasRpm", 1000)))
+              force = mass * max(0.3, a_target)
+              axle_rpm = rpm / final if final > 0 else 150.0
+              torque = max(20.0, min(200.0, (force * max(CS.out.vEgo, 3.0)) / axle_rpm))
               torque_req = True
               brake = None
-              self._max_gear = None
+            elif gap < -0.3:
+              # Over. Brake.
+              brake = max(-2.5, gap)
+              torque = None
+              torque_req = False
+            else:
+              # Close. Light torque to hold.
+              torque = 15.0
+              torque_req = True
+              brake = None
           except Exception:
-            torque = 50.0
+            torque = 40.0
             torque_req = True
             brake = None
-            self._max_gear = None
 
         can_sends.append(chryslercan.das_3_command(
           self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
