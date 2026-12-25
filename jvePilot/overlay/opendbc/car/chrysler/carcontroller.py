@@ -247,13 +247,13 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Higher torque range. Log what we send.
+          # Use the displayed set speed (cruiseState.speed), not the internal one.
           try:
-            set_ms = float(getattr(CS, "_long_set_speed", 0))
+            set_ms = float(CS.out.cruiseState.speed)
             if set_ms < 1.0:
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
-            if gap > 0.3:
+            if gap > 0.5:
               mass = float(self.CP.mass)
               gear = max(1, int(getattr(CS, "transmission_gear", 1)))
               ratios = getattr(self.CP, "gearRatios", [4.7, 2.8, 1.9, 1.4, 1.0, 0.8, 0.7, 0.6])
@@ -262,21 +262,21 @@ class CarController(CarControllerBase):
               rpm = max(800.0, float(getattr(CS, "gasRpm", 1000)))
               force = mass * max(0.4, a_target)
               axle_rpm = rpm / final if final > 0 else 150.0
-              torque = max(40.0, min(400.0, (force * max(CS.out.vEgo, 3.0)) / axle_rpm))
+              torque = max(50.0, min(400.0, (force * max(CS.out.vEgo, 3.0)) / axle_rpm))
               torque_req = True
               brake = None
-            elif gap < -0.3:
-              brake = max(-2.5, gap)
+            elif gap < -0.5:
+              brake = max(-2.5, gap * 0.5)
               torque = None
               torque_req = False
             else:
-              torque = 30.0
+              torque = 25.0
               torque_req = True
               brake = None
             if self.frame % 50 == 0:
               try:
                 from openpilot.common.swaglog import cloudlog
-                cloudlog.info("long torq: gap=%.1f torque=%s brake=%s", gap, torque, brake)
+                cloudlog.info("long torq: set=%.1f vEgo=%.1f gap=%.1f torque=%s", set_ms*2.237, CS.out.vEgo*2.237, gap, torque)
               except Exception:
                 pass
           except Exception:
