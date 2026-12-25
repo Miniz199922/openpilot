@@ -247,7 +247,7 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Torque with a coast zone so it stops hunting around the set speed.
+          # Beta gas/brake/coast. Coast inside ~2 mph, gas when under, brake when planner wants to slow.
           try:
             mass = float(self.CP.mass)
             gear = max(1, int(getattr(CS, "transmission_gear", 1)))
@@ -256,42 +256,46 @@ class CarController(CarControllerBase):
             final = ratios[min(gear - 1, len(ratios) - 1)] * axle
             rpm = max(600.0, float(getattr(CS, "gasRpm", 1000)))
             set_ms = getattr(CS, "_long_set_speed", CS.out.vEgo)
-            gap = set_ms - CS.out.vEgo  # positive = under set speed
-            # Coast within ~2 mph of the set speed. Do not push or brake hard.
-            if abs(gap) < 0.9:
-              torque = None
-              torque_req = False
-              self._torq_adj = max(0.0, getattr(self, "_torq_adj", 0.0) - 1.0)
-              self._prev_torque = getattr(self, "_prev_torque", 0.0) * 0.8
-            elif a_target < -0.15:
+            gap = set_ms - CS.out.vEgo
+            coast = abs(gap) < 0.9  # ~2 mph
+            if coast:
+              # Coast. Let torque and brake fade.
+              self._torq_adj = max(0.0, getattr(self, "_torq_adj", 0.0) - 0.5)
+              self._prev_torque = getattr(self, "_prev_torque", 0.0) * 0.9
+              torque = self._prev_torque if self._prev_torque > 5 else None
+              torque_req = torque is not None
+              brake = None
+            elif a_target < -0.2:
+              # Brake. Planner wants to slow.
+              brake = max(-3.5, a_target)
               torque = None
               torque_req = False
               self._torq_adj = 0.0
               self._prev_torque = 0.0
             else:
+              # Gas. Mass * accel / axle RPM, plus slow under-accel adjust.
               force = mass * max(0.05, a_target)
               axle_rpm = rpm / final if final > 0 else 100.0
               raw = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
-              t_min = float(getattr(CS, "torqMin", 10)) + 5
-              t_max = max(t_min + 60, float(getattr(CS, "torqMax", 300)))
+              t_min = float(getattr(CS, "torqMin", 10)) + 1
+              t_max = max(t_min + 40, float(getattr(CS, "torqMax", 250)))
               under = a_target - CS.out.aEgo
               adj = getattr(self, "_torq_adj", 0.0)
-              # Build slower, drop faster when close or over.
-              if gap > 2.0 and under > 0.1:
-                adj = min(t_max * 0.4, adj + under * 1.5)
-              elif gap < 0.5 or CS.out.aEgo > a_target:
-                adj = max(0.0, adj - 1.5)
+              if under > 0.3 and gap > 1.5:
+                adj = min(t_max * 0.3, adj + under)
               else:
-                adj = max(0.0, adj - 0.2)
+                adj = max(0.0, adj - 0.4)
               self._torq_adj = adj
               raw = max(t_min, min(t_max, raw + adj))
               prev = getattr(self, "_prev_torque", raw)
-              torque = prev * 0.75 + raw * 0.25
+              torque = prev * 0.8 + raw * 0.2
               self._prev_torque = torque
               torque_req = True
+              brake = None
           except Exception:
-            torque = 50.0
+            torque = 40.0
             torque_req = True
+            brake = None
 
         can_sends.append(chryslercan.das_3_command(
           self.packer, 2, go_req, torque_req, torque, None,
