@@ -138,8 +138,10 @@ class CarState(CarStateBase):
         was_on = getattr(self, "long_enabled", False)
         self.long_enabled = True
         ret.buttonEnable = True
-        # Only capture the speed on the first engage. Later presses are +/-.
-        if not was_on:
+        # Keep the previous set speed on resume. Only capture on a fresh start.
+        if not was_on and not hasattr(self, "_long_set_speed"):
+          self._long_set_speed = max(ret.vEgo, 5.0)
+        elif not was_on and getattr(self, "_long_set_speed", 0) < 1.0:
           self._long_set_speed = max(ret.vEgo, 5.0)
       # +/- while long is on. Short press is 1 mph, long press is 5 mph.
       if getattr(self, "long_enabled", False):
