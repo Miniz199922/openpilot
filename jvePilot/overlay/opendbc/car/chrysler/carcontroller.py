@@ -247,37 +247,40 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Simple: under set speed = gas, over = brake. No coast zone blocking accel.
+          # Higher torque range. Log what we send.
           try:
             set_ms = float(getattr(CS, "_long_set_speed", 0))
             if set_ms < 1.0:
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
             if gap > 0.3:
-              # Under. Send real torque.
               mass = float(self.CP.mass)
               gear = max(1, int(getattr(CS, "transmission_gear", 1)))
               ratios = getattr(self.CP, "gearRatios", [4.7, 2.8, 1.9, 1.4, 1.0, 0.8, 0.7, 0.6])
               axle = float(getattr(self.CP, "axleRatio", 3.25))
               final = ratios[min(gear - 1, len(ratios) - 1)] * axle
               rpm = max(800.0, float(getattr(CS, "gasRpm", 1000)))
-              force = mass * max(0.3, a_target)
+              force = mass * max(0.4, a_target)
               axle_rpm = rpm / final if final > 0 else 150.0
-              torque = max(20.0, min(200.0, (force * max(CS.out.vEgo, 3.0)) / axle_rpm))
+              torque = max(40.0, min(400.0, (force * max(CS.out.vEgo, 3.0)) / axle_rpm))
               torque_req = True
               brake = None
             elif gap < -0.3:
-              # Over. Brake.
               brake = max(-2.5, gap)
               torque = None
               torque_req = False
             else:
-              # Close. Light torque to hold.
-              torque = 15.0
+              torque = 30.0
               torque_req = True
               brake = None
+            if self.frame % 50 == 0:
+              try:
+                from openpilot.common.swaglog import cloudlog
+                cloudlog.info("long torq: gap=%.1f torque=%s brake=%s", gap, torque, brake)
+              except Exception:
+                pass
           except Exception:
-            torque = 40.0
+            torque = 60.0
             torque_req = True
             brake = None
 
