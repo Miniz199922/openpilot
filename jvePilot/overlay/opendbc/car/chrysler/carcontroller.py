@@ -247,7 +247,7 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Beta gas/brake/coast. Coast inside ~2 mph, gas when under, brake when planner wants to slow.
+          # Beta numbers: coast 2 mph, drag + mass torque, slow adjust.
           try:
             mass = float(self.CP.mass)
             gear = max(1, int(getattr(CS, "transmission_gear", 1)))
@@ -257,24 +257,25 @@ class CarController(CarControllerBase):
             rpm = max(600.0, float(getattr(CS, "gasRpm", 1000)))
             set_ms = getattr(CS, "_long_set_speed", CS.out.vEgo)
             gap = set_ms - CS.out.vEgo
-            coast = abs(gap) < 0.9  # ~2 mph
-            if coast:
-              # Coast. Let torque and brake fade.
-              self._torq_adj = max(0.0, getattr(self, "_torq_adj", 0.0) - 0.5)
+            # Beta COAST_WINDOW = 2 mph
+            if abs(gap) < 0.894:
+              self._torq_adj = max(0.0, getattr(self, "_torq_adj", 0.0) - 0.35)
               self._prev_torque = getattr(self, "_prev_torque", 0.0) * 0.9
               torque = self._prev_torque if self._prev_torque > 5 else None
               torque_req = torque is not None
               brake = None
             elif a_target < -0.2:
-              # Brake. Planner wants to slow.
-              brake = max(-3.5, a_target)
+              brake = max(-3.5, round(a_target, 2))
               torque = None
               torque_req = False
               self._torq_adj = 0.0
               self._prev_torque = 0.0
             else:
-              # Gas. Mass * accel / axle RPM, plus slow under-accel adjust.
-              force = mass * max(0.05, a_target)
+              # Beta torque: (mass * accel + drag) * speed / axle_rpm
+              drag = 0.5 * 1.208 * 1.225 * (CS.out.vEgo ** 2)
+              if CS.out.vEgo < 2.235:
+                drag += (46.31 / 5500.0) * mass * 9.81
+              force = mass * max(0.05, a_target) + drag
               axle_rpm = rpm / final if final > 0 else 100.0
               raw = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
               t_min = float(getattr(CS, "torqMin", 10)) + 1
@@ -284,11 +285,11 @@ class CarController(CarControllerBase):
               if under > 0.3 and gap > 1.5:
                 adj = min(t_max * 0.3, adj + under)
               else:
-                adj = max(0.0, adj - 0.4)
+                adj = max(0.0, adj - 0.35)
               self._torq_adj = adj
               raw = max(t_min, min(t_max, raw + adj))
               prev = getattr(self, "_prev_torque", raw)
-              torque = prev * 0.8 + raw * 0.2
+              torque = prev * 0.85 + raw * 0.15
               self._prev_torque = torque
               torque_req = True
               brake = None
