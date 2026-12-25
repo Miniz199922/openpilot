@@ -247,7 +247,7 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Beta: coast, gas with drag/pitch, smooth brake, downshift if stuck.
+          # Use the set speed directly. Brake when over, gas when under, coast only very close.
           try:
             mass = float(self.CP.mass)
             gear = max(1, int(getattr(CS, "transmission_gear", 1)))
@@ -255,70 +255,48 @@ class CarController(CarControllerBase):
             axle = float(getattr(self.CP, "axleRatio", 3.25))
             final = ratios[min(gear - 1, len(ratios) - 1)] * axle
             rpm = max(600.0, float(getattr(CS, "gasRpm", 1000)))
-            set_ms = getattr(CS, "_long_set_speed", CS.out.vEgo)
-            gap = set_ms - CS.out.vEgo
-            pitch = CC.orientationNED[1] if len(CC.orientationNED) > 1 else 0.0
-            hybrid = self.CP.carFingerprint in (CAR.CHRYSLER_PACIFICA_2018_HYBRID, CAR.CHRYSLER_PACIFICA_2019_HYBRID) if hasattr(CAR, "CHRYSLER_PACIFICA_2018_HYBRID") else False
-            if abs(gap) < 0.894:
-              self._torq_adj = max(0.0, getattr(self, "_torq_adj", 0.0) - 0.35)
-              self._prev_torque = getattr(self, "_prev_torque", 0.0) * 0.9
-              torque = self._prev_torque if self._prev_torque > 5 else None
-              torque_req = torque is not None
-              brake = None
-              self._max_gear = None
-            elif a_target < -0.2:
-              # Smooth brake ramp like beta.
-              target_brk = max(-3.5, round(a_target, 2))
-              last = getattr(self, "_last_brake", 0.0)
-              if last > target_brk:
-                brake = max(target_brk, last - 0.06)
-              else:
-                brake = min(target_brk, last + 0.06)
-              self._last_brake = brake
+            set_ms = float(getattr(CS, "_long_set_speed", CS.out.vEgo))
+            gap = set_ms - CS.out.vEgo  # positive = under set
+            if gap < -0.5:
+              # Over set speed. Brake to come back.
+              brake = max(-2.0, gap * 0.8)
               torque = None
               torque_req = False
               self._torq_adj = 0.0
               self._prev_torque = 0.0
               self._max_gear = None
+            elif abs(gap) < 0.45:
+              # Very close. Coast.
+              self._torq_adj = max(0.0, getattr(self, "_torq_adj", 0.0) - 0.5)
+              self._prev_torque = getattr(self, "_prev_torque", 0.0) * 0.85
+              torque = self._prev_torque if self._prev_torque > 8 else None
+              torque_req = torque is not None
+              brake = None
+              self._max_gear = None
             else:
-              # Drag with pitch, then torque.
+              # Under set speed. Push.
               drag = 0.5 * 1.208 * 1.225 * (CS.out.vEgo ** 2)
-              if CS.out.vEgo < 2.235:
-                drag += (46.31 / 5500.0) * mass * 9.81
-              drag += mass * 9.81 * pitch
-              force = mass * max(0.05, a_target) + drag
-              if hybrid:
-                raw = force * 0.36
-              else:
-                axle_rpm = rpm / final if final > 0 else 100.0
-                raw = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
-              t_min = float(getattr(CS, "torqMin", 10)) + 1
-              t_max = max(t_min + 40, float(getattr(CS, "torqMax", 250)))
-              under = a_target - CS.out.aEgo
+              force = mass * max(0.15, a_target) + drag
+              axle_rpm = rpm / final if final > 0 else 100.0
+              raw = (force * max(CS.out.vEgo, 2.0)) / axle_rpm
+              t_min = float(getattr(CS, "torqMin", 15)) + 5
+              t_max = max(t_min + 60, float(getattr(CS, "torqMax", 300)))
+              under = max(0.0, a_target - CS.out.aEgo)
               adj = getattr(self, "_torq_adj", 0.0)
-              frames = getattr(self, "_under_frames", 0)
-              if under > 0.3 and gap > 1.5:
-                adj = min(t_max * 0.3, adj + under)
-                frames += 1
+              if gap > 1.0 and under > 0.1:
+                adj = min(t_max * 0.4, adj + under * 2.0)
               else:
-                adj = max(0.0, adj - 0.35)
-                frames = 0
+                adj = max(0.0, adj - 0.5)
               self._torq_adj = adj
-              self._under_frames = frames
               raw = max(t_min, min(t_max, raw + adj))
-              # Downshift if stuck accelerating in a high gear.
-              if frames > 200 and gear > 3 and rpm < 4500 and raw > t_max * 0.95:
-                self._max_gear = gear - 1
-              else:
-                self._max_gear = None
               prev = getattr(self, "_prev_torque", raw)
-              torque = prev * 0.85 + raw * 0.15
+              torque = prev * 0.7 + raw * 0.3
               self._prev_torque = torque
               torque_req = True
               brake = None
-              self._last_brake = 0.0
+              self._max_gear = None
           except Exception:
-            torque = 40.0
+            torque = 50.0
             torque_req = True
             brake = None
             self._max_gear = None
