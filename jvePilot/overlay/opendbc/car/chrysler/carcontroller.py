@@ -269,7 +269,7 @@ class CarController(CarControllerBase):
               torque_req = True
               brake = None
             elif gap < -1.0:
-              brake = max(-1.5, gap * 0.3)
+              brake = max(-2.0, min(-0.1, gap * 0.3))
               torque = None
               torque_req = False
               self._smooth_torque = prev_t * 0.7
@@ -286,7 +286,8 @@ class CarController(CarControllerBase):
 
         can_sends.append(chryslercan.das_3_command(
           self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
-          stop_req, brake, brake is not None, CS.das_3))
+          stop_req, brake if brake is None or -3.5 <= brake <= 0 else max(-3.5, min(0, brake)),
+          brake is not None, CS.das_3))
       except Exception:
         pass
 
