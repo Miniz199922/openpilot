@@ -110,6 +110,7 @@ class CarState(CarStateBase):
     try:
       acc_off = cp_cruise.vl["DAS_4"]["ACC_STATE"] == 0
       set_pressed = (cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1 or
+                     cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1 or
                      cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1)
     except Exception:
       acc_off = False
