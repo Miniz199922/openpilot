@@ -255,11 +255,10 @@ class CarController(CarControllerBase):
             gap = set_ms - CS.out.vEgo
             prev_t = getattr(self, "_smooth_torque", 0.0)
             if gap > 0.5:
-              # Hard pull when under. Do not rely on a weak calculation.
-              t_max = max(300.0, float(getattr(CS, "torqMax", 600)))
-              # Scale with how far under: 2 mph under = ~150, 10 mph under = ~400.
-              raw = min(t_max, 100.0 + gap * 40.0)
-              torque = max(raw, getattr(self, "_smooth_torque", 0.0) * 0.5 + raw * 0.5)
+              # Pull scaled to the gap, but softer than the last try.
+              t_max = max(250.0, float(getattr(CS, "torqMax", 500)))
+              raw = min(t_max, 60.0 + gap * 22.0)
+              torque = max(raw, getattr(self, "_smooth_torque", 0.0) * 0.6 + raw * 0.4)
               self._smooth_torque = torque
               torque_req = True
               brake = None
