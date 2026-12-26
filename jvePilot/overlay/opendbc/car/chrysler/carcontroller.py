@@ -283,8 +283,8 @@ class CarController(CarControllerBase):
               torque_req = False
               self._smooth_torque = prev_t * 0.9
             else:
-              # Close. Hold a low integral so it does not creep over.
-              torque = max(6.0, min(integ, 15.0))
+              # Inside the buffer. Steady hold, no chasing.
+              torque = max(6.0, min(integ, 12.0))
               self._smooth_torque = torque
               torque_req = True
               brake = None
