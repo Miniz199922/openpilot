@@ -253,32 +253,31 @@ class CarController(CarControllerBase):
             if set_ms < 1.0:
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
-            # Only pull when well under. A small gap just holds steady.
-            dead = 3.5
+            # Pull until close, but ease off so it does not overshoot and hunt.
             prev_t = getattr(self, "_smooth_torque", 0.0)
-            if gap > dead:
-              # Pull scaled to the gap and the personality setting.
+            if gap > 1.5:
               try:
                 from openpilot.common.params import Params
                 p = int(Params().get("LongitudinalPersonality") or 1)
               except Exception:
                 p = 1
-              # 0=aggressive, 1=standard, 2=relaxed
               scale = 1.3 if p == 0 else (0.7 if p == 2 else 1.0)
               t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-              raw = min(t_max, (50.0 + gap * 18.0) * scale)
-              torque = prev_t * 0.7 + raw * 0.3
+              # Softer as it gets closer so it settles instead of overshooting.
+              soft = min(1.0, gap / 4.0)
+              raw = min(t_max, (40.0 + gap * 14.0) * scale * soft)
+              torque = prev_t * 0.75 + raw * 0.25
               self._smooth_torque = torque
               torque_req = True
               brake = None
-            elif gap < -3.0:
-              brake = max(-1.5, min(-0.1, gap * 0.15))
+            elif gap < -2.5:
+              brake = max(-1.2, min(-0.1, gap * 0.12))
               torque = None
               torque_req = False
               self._smooth_torque = prev_t * 0.85
             else:
-              # Small gap either way. Steady hold, no chasing.
-              torque = 12.0
+              # Close. Steady hold.
+              torque = 10.0
               self._smooth_torque = torque
               torque_req = True
               brake = None
