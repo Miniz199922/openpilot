@@ -252,36 +252,37 @@ class CarController(CarControllerBase):
             if set_ms < 1.0:
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
-            # Integral: accumulate a little while under, bleed off while over.
-            # This is what holds the speed once it gets there.
+            # Integral: accumulate slowly while under, bleed faster while over.
             integ = getattr(self, "_integ", 0.0)
-            if gap > 0.3:
-              integ = min(80.0, integ + gap * 0.4)
-            elif gap < -0.3:
-              integ = max(0.0, integ + gap * 0.3)
+            if gap > 0.5:
+              integ = min(40.0, integ + gap * 0.15)
+            elif gap < -0.2:
+              integ = max(0.0, integ + gap * 0.5)
             self._integ = integ
             prev_t = getattr(self, "_smooth_torque", 0.0)
-            if gap > 0.8:
+            # Softer launch from a stop so it does not trip excessive actuation.
+            launch = 0.4 if CS.out.vEgo < 3.0 else 1.0
+            if gap > 1.0:
               try:
                 from openpilot.common.params import Params
                 p = int(Params().get("LongitudinalPersonality") or 1)
               except Exception:
                 p = 1
               scale = 1.3 if p == 0 else (0.7 if p == 2 else 1.0)
-              t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-              raw = min(t_max, (30.0 + integ + gap * 8.0) * scale)
-              torque = prev_t * 0.8 + raw * 0.2
+              t_max = max(150.0, float(getattr(CS, "torqMax", 300)))
+              raw = min(t_max, (20.0 + integ + gap * 5.0) * scale * launch)
+              torque = prev_t * 0.85 + raw * 0.15
               self._smooth_torque = torque
               torque_req = True
               brake = None
-            elif gap < -2.0:
-              brake = max(-1.2, min(-0.1, gap * 0.1))
+            elif gap < -1.5:
+              brake = max(-1.0, min(-0.1, gap * 0.08))
               torque = None
               torque_req = False
               self._smooth_torque = prev_t * 0.9
             else:
-              # Close. Hold the integral torque that got us here.
-              torque = max(8.0, integ)
+              # Close. Hold a low integral so it does not creep over.
+              torque = max(6.0, min(integ, 15.0))
               self._smooth_torque = torque
               torque_req = True
               brake = None
