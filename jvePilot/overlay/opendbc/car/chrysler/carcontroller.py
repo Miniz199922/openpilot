@@ -222,6 +222,9 @@ class CarController(CarControllerBase):
           lat = True
       except Exception:
         pass
+    # No white panda: drop lat under 39 so the EPS does not fault. Stock behavior.
+    if not self._has_white_panda() and CS.out.vEgo < JVE_PACIFICA_LIE_SPEED:
+      lat = False
     # Under 39: keep the white panda lying so always-on steers
     # without a set speed. Pacifica only. The Jeep faults if we force it.
     wp_active = lat or (not self._lkas_disabled and self._under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
