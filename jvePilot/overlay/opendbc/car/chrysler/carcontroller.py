@@ -126,9 +126,9 @@ class CarController(CarControllerBase):
     return True
 
   def _under_39(self, CS):
-    """Jeep and Pacifica. Under 39 the white panda must see the active bit
-    or the EPS rejects torque. Force it even when ACC is not set."""
-    if self.CP.carFingerprint not in (_PACIFICA | _JEEP):
+    """Pacifica only. Under 39 the white panda must see the active bit
+    or the EPS rejects torque. The Jeep faults if we force it the same way."""
+    if self.CP.carFingerprint not in _PACIFICA:
       return False
     if CS.out.vEgo >= JVE_PACIFICA_LIE_SPEED:
       return False
