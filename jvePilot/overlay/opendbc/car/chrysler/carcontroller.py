@@ -201,6 +201,9 @@ class CarController(CarControllerBase):
     # latActive is what actually carries the path torque. The control bit alone
     # only makes this EPS stiff, which is the heavy wheel that does not follow.
     lat = bool(CC.latActive) and self._calibration_done() and not relax and not self._lkas_disabled
+    # No white panda: drop lat under 39 so the EPS does not fault. Stock behavior.
+    if not self._has_white_panda() and CS.out.vEgo < JVE_PACIFICA_LIE_SPEED:
+      lat = False
     # Pacifica under 39: keep the white panda lying so always-on steers
     # without a set speed. Same idea as the Jeep, which has no 39 block.
     wp_active = lat or (not self._lkas_disabled and self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
