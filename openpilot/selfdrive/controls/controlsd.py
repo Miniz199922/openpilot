@@ -101,7 +101,7 @@ class Controls:
           break
         if abs(yaw) < 0.02:
           continue
-        v_lim = 1.8 / abs(yaw) - 0.67
+        v_lim = 1.3 / abs(yaw) - 0.5
         if target is None or v_lim < target:
           target = max(0.0, v_lim)
       if target is None:
