@@ -212,11 +212,10 @@ class CarController(CarControllerBase):
     self._steer_switch(CS)
 
     relax = self._relax_wheel(CS)
-    # latActive is what actually carries the path torque. The control bit alone
-    # only makes this EPS stiff, which is the heavy wheel that does not follow.
-    # Long on: also steer over ~4 mph in Drive without Set, same idea as chill.
+    # Long on: also steer over ~4 mph in Drive without Set, but only with a white panda.
+    # No white panda means stock: no steering under 39.
     lat = bool(CC.latActive) and self._calibration_done() and not relax and not self._lkas_disabled
-    if self._long_on and not self._lkas_disabled and self._calibration_done() and not relax:
+    if self._long_on and not self._lkas_disabled and self._calibration_done() and not relax and self._has_white_panda():
       try:
         in_drive = CS.out.gearShifter in _DRIVE_GEARS
         if in_drive and CS.out.vEgo > 1.8:
@@ -224,7 +223,7 @@ class CarController(CarControllerBase):
       except Exception:
         pass
     # Under 39: keep the white panda lying so always-on steers
-    # without a set speed. Same for Jeep and Pacifica.
+    # without a set speed. Pacifica only. The Jeep faults if we force it.
     wp_active = lat or (not self._lkas_disabled and self._under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
     # Comma long: planner owns the speed. Send brake or engine torque on DAS_3
