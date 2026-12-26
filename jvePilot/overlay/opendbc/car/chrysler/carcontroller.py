@@ -253,8 +253,8 @@ class CarController(CarControllerBase):
             if set_ms < 1.0:
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
-            # Wider dead zone so it does not hunt while holding.
-            dead = 2.0 if CS.out.vEgo < 10.0 else 1.2
+            # Wide dead zone. Inside it, hold a steady low torque. Do not switch.
+            dead = 2.5
             prev_t = getattr(self, "_smooth_torque", 0.0)
             if gap > dead:
               # Pull scaled to the gap and the personality setting.
@@ -267,18 +267,18 @@ class CarController(CarControllerBase):
               scale = 1.3 if p == 0 else (0.7 if p == 2 else 1.0)
               t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
               raw = min(t_max, (50.0 + gap * 18.0) * scale)
-              torque = max(raw, getattr(self, "_smooth_torque", 0.0) * 0.6 + raw * 0.4)
+              torque = prev_t * 0.7 + raw * 0.3
               self._smooth_torque = torque
               torque_req = True
               brake = None
-            elif gap < -1.0:
-              brake = max(-2.0, min(-0.1, gap * 0.3))
+            elif gap < -2.0:
+              brake = max(-1.5, min(-0.1, gap * 0.2))
               torque = None
               torque_req = False
-              self._smooth_torque = prev_t * 0.7
+              self._smooth_torque = prev_t * 0.8
             else:
-              # Close. Ease off instead of switching.
-              torque = prev_t * 0.9 if prev_t > 10 else 20.0
+              # Inside the window. Steady low torque, no switching.
+              torque = 15.0
               self._smooth_torque = torque
               torque_req = True
               brake = None
