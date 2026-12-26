@@ -260,18 +260,20 @@ class CarController(CarControllerBase):
               integ = max(0.0, integ + gap * 0.5)
             self._integ = integ
             prev_t = getattr(self, "_smooth_torque", 0.0)
-            # Softer launch from a stop, then stronger once moving.
-            launch = 0.5 if CS.out.vEgo < 2.5 else 1.0
-            if gap > 0.8:
+            # Softer from a stop, stronger when the gap is big.
+            launch = 0.6 if CS.out.vEgo < 2.0 else 1.0
+            if gap > 0.6:
               try:
                 from openpilot.common.params import Params
                 p = int(Params().get("LongitudinalPersonality") or 1)
               except Exception:
                 p = 1
               scale = 1.3 if p == 0 else (0.7 if p == 2 else 1.0)
-              t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-              raw = min(t_max, (35.0 + integ + gap * 10.0) * scale * launch)
-              torque = prev_t * 0.75 + raw * 0.25
+              t_max = max(250.0, float(getattr(CS, "torqMax", 500)))
+              # More pull when well under, so 25 to 45 is not a crawl.
+              boost = 1.0 + min(gap * 0.15, 1.5)
+              raw = min(t_max, (40.0 + integ + gap * 12.0) * scale * launch * boost)
+              torque = prev_t * 0.7 + raw * 0.3
               self._smooth_torque = torque
               torque_req = True
               brake = None
