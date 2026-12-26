@@ -255,9 +255,16 @@ class CarController(CarControllerBase):
             gap = set_ms - CS.out.vEgo
             prev_t = getattr(self, "_smooth_torque", 0.0)
             if gap > 0.5:
-              # Pull scaled to the gap, but softer than the last try.
-              t_max = max(250.0, float(getattr(CS, "torqMax", 500)))
-              raw = min(t_max, 60.0 + gap * 22.0)
+              # Pull scaled to the gap and the personality setting.
+              try:
+                from openpilot.common.params import Params
+                p = int(Params().get("LongitudinalPersonality") or 1)
+              except Exception:
+                p = 1
+              # 0=aggressive, 1=standard, 2=relaxed
+              scale = 1.3 if p == 0 else (0.7 if p == 2 else 1.0)
+              t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
+              raw = min(t_max, (50.0 + gap * 18.0) * scale)
               torque = max(raw, getattr(self, "_smooth_torque", 0.0) * 0.6 + raw * 0.4)
               self._smooth_torque = torque
               torque_req = True
