@@ -125,10 +125,10 @@ class CarController(CarControllerBase):
       return True
     return True
 
-  def _pacifica_under_39(self, CS):
-    """Pacifica only. Under 39 the white panda must see the active bit
+  def _under_39(self, CS):
+    """Jeep and Pacifica. Under 39 the white panda must see the active bit
     or the EPS rejects torque. Force it even when ACC is not set."""
-    if self.CP.carFingerprint not in _PACIFICA:
+    if self.CP.carFingerprint not in (_PACIFICA | _JEEP):
       return False
     if CS.out.vEgo >= JVE_PACIFICA_LIE_SPEED:
       return False
@@ -223,9 +223,9 @@ class CarController(CarControllerBase):
           lat = True
       except Exception:
         pass
-    # Pacifica under 39: keep the white panda lying so always-on steers
-    # without a set speed. Same idea as the Jeep, which has no 39 block.
-    wp_active = lat or (not self._lkas_disabled and self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
+    # Under 39: keep the white panda lying so always-on steers
+    # without a set speed. Same for Jeep and Pacifica.
+    wp_active = lat or (not self._lkas_disabled and self._under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
     # Comma long: planner owns the speed. Send brake or engine torque on DAS_3
     # so the Jeep both slows for a stop and accelerates when the planner wants to go.
