@@ -138,10 +138,12 @@ class CarState(CarStateBase):
         was_on = getattr(self, "long_enabled", False)
         self.long_enabled = True
         ret.buttonEnable = True
-        # Keep the previous set speed on resume. Only capture on a fresh start.
-        if not was_on and not hasattr(self, "_long_set_speed"):
-          self._long_set_speed = max(ret.vEgo, 5.0)
-        elif not was_on and getattr(self, "_long_set_speed", 0) < 1.0:
+        try:
+          is_resume = cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1
+        except Exception:
+          is_resume = False
+        # Set captures current speed. Resume restores the last one.
+        if not is_resume or not hasattr(self, "_long_set_speed") or getattr(self, "_long_set_speed", 0) < 1.0:
           self._long_set_speed = max(ret.vEgo, 5.0)
       # +/- while long is on. If you are way over the set speed, capture it. Otherwise 1 or 5.
       if getattr(self, "long_enabled", False):
