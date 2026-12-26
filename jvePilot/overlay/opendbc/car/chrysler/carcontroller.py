@@ -253,8 +253,8 @@ class CarController(CarControllerBase):
             if set_ms < 1.0:
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
-            # Wider dead zone at low speed so it does not hunt on slow streets.
-            dead = 1.5 if CS.out.vEgo < 8.0 else 0.8
+            # Wider dead zone so it does not hunt while holding.
+            dead = 2.0 if CS.out.vEgo < 10.0 else 1.2
             prev_t = getattr(self, "_smooth_torque", 0.0)
             if gap > dead:
               # Pull scaled to the gap and the personality setting.

@@ -142,10 +142,10 @@ class CarState(CarStateBase):
           is_resume = cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1
         except Exception:
           is_resume = False
-        # Set captures current speed. Resume restores the last one.
-        if not is_resume or not hasattr(self, "_long_set_speed") or getattr(self, "_long_set_speed", 0) < 1.0:
+        # Only capture on a fresh engage with Set. Do not recapture while already on.
+        if not was_on and (not is_resume or not hasattr(self, "_long_set_speed") or getattr(self, "_long_set_speed", 0) < 1.0):
           self._long_set_speed = max(ret.vEgo, 5.0)
-      # +/- while long is on. If you are way over the set speed, capture it. Otherwise 1 or 5.
+      # +/- while long is on. Short is 1, hold is 5. Never recapture here.
       if getattr(self, "long_enabled", False):
         try:
           up = cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1
@@ -153,11 +153,8 @@ class CarState(CarStateBase):
         except Exception:
           up = down = False
         cur = getattr(self, "_long_set_speed", 5.0)
-        # If you sped up manually and press +, jump to current speed.
-        if up and not getattr(self, "_prev_up", False) and ret.vEgo > cur + 2.0:
-          self._long_set_speed = ret.vEgo
-          self._up_hold = 0
-        elif up and not getattr(self, "_prev_up", False):
+        # Short press is 1 mph. Hold past 0.4 s is 5. Never jump to current here.
+        if up and not getattr(self, "_prev_up", False):
           self._up_hold = 1
         elif up:
           self._up_hold = getattr(self, "_up_hold", 0) + 1
