@@ -253,9 +253,16 @@ class CarController(CarControllerBase):
             if set_ms < 1.0:
               set_ms = max(CS.out.vEgo, 5.0)
             gap = set_ms - CS.out.vEgo
-            # Pull until close, but ease off so it does not overshoot and hunt.
+            # Integral: accumulate a little while under, bleed off while over.
+            # This is what holds the speed once it gets there.
+            integ = getattr(self, "_integ", 0.0)
+            if gap > 0.3:
+              integ = min(80.0, integ + gap * 0.4)
+            elif gap < -0.3:
+              integ = max(0.0, integ + gap * 0.3)
+            self._integ = integ
             prev_t = getattr(self, "_smooth_torque", 0.0)
-            if gap > 1.5:
+            if gap > 0.8:
               try:
                 from openpilot.common.params import Params
                 p = int(Params().get("LongitudinalPersonality") or 1)
@@ -263,21 +270,19 @@ class CarController(CarControllerBase):
                 p = 1
               scale = 1.3 if p == 0 else (0.7 if p == 2 else 1.0)
               t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-              # Softer as it gets closer so it settles instead of overshooting.
-              soft = min(1.0, gap / 4.0)
-              raw = min(t_max, (40.0 + gap * 14.0) * scale * soft)
-              torque = prev_t * 0.75 + raw * 0.25
+              raw = min(t_max, (30.0 + integ + gap * 8.0) * scale)
+              torque = prev_t * 0.8 + raw * 0.2
               self._smooth_torque = torque
               torque_req = True
               brake = None
-            elif gap < -2.5:
-              brake = max(-1.2, min(-0.1, gap * 0.12))
+            elif gap < -2.0:
+              brake = max(-1.2, min(-0.1, gap * 0.1))
               torque = None
               torque_req = False
-              self._smooth_torque = prev_t * 0.85
+              self._smooth_torque = prev_t * 0.9
             else:
-              # Close. Steady hold.
-              torque = 10.0
+              # Close. Hold the integral torque that got us here.
+              torque = max(8.0, integ)
               self._smooth_torque = torque
               torque_req = True
               brake = None
