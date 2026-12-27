@@ -56,6 +56,7 @@ JVE_BIT_DELAY = 70
 JVE_CURVE_MIN_SPEED = 5.0
 JVE_CURVE_MAX_DROP = 8.9   # m/s, 20 mph under current speed
 JVE_CURVE_TAP_GAP = 0.6    # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
+JVE_MODEL_LOOKAHEAD = 10.0 # s, modelV2.velocity lookahead horizon
 
 
 class CarController(CarControllerBase):
@@ -68,14 +69,21 @@ class CarController(CarControllerBase):
     self.lkas_control_bit_prev = False
     self.last_button_frame = 0
     self._acc_on_start = True
+    self._lkas_disabled = False
+    self._params = Params()
     try:
-      self._acc_on_start = bool(Params().get("AccOnStart", return_default=True))
+      self._acc_on_start = bool(self._params.get("AccOnStart", return_default=True))
     except Exception:
       self._acc_on_start = True
-    self.auto_enable_acc = self._acc_on_start
+    try:
+      self._lkas_disabled = bool(self._params.get_bool("LkasDisabled"))
+    except Exception:
+      self._lkas_disabled = False
+    self.auto_enable_acc = self._acc_on_start and not self._lkas_disabled
     self._cal_sm = None
     self._cal_status = None
     self._cal_failed = False
+    self._model_sm = None
 
     self.packer = CANPacker(dbc_names[Bus.pt])
     self.params = CarControllerParams(CP)
@@ -84,17 +92,13 @@ class CarController(CarControllerBase):
     self._steer_down = self.params.STEER_DELTA_DOWN
     self.brake_hold_decel = 0.0
     self.last_das_3_counter = -1
-    self._brake_hold_on = False
-    self._bh_params = None
+    self._brake_hold_on = None
     self._curve_on = False
     self._curve_checks = 0
     self._curve_target = None
-    self._user_set = None
     self._curve_tap_frame = -1000
     self._prev_up = False
     self._prev_down = False
-    self._lkas_params = None
-    self._lkas_disabled = False
     self._lkas_button_prev = False
     self._acc_on_until = JVE_ACC_ON_FRAMES
     self._older_eps = not (CP.flags & ChryslerFlags.HIGHER_MIN_STEERING_SPEED)
@@ -150,19 +154,40 @@ class CarController(CarControllerBase):
       return False
     return False
 
-  def _read_curve(self):
+  def read_target_params(self):
     try:
       self._curve_checks += 1
       if self._curve_checks % 20 != 1 and self._curve_target is not None:
         return
-      if not hasattr(self, "_curve_params"):
-        self._curve_params = Params()
-      self._curve_on = self._curve_params.get_bool("CurveSlow")
-      raw = self._curve_params.get("CurveTarget")
+      self._curve_on = self._params.get_bool("CurveSlow")
+      raw = self._params.get("CurveTarget")
       self._curve_target = float(raw) if raw not in (None, b"", "") else None
     except Exception:
       self._curve_on = False
       self._curve_target = None
+
+  def _model_target_speed(self):
+    """Target speed (m/s) from modelV2.velocity.x over the lookahead horizon."""
+    try:
+      if self._model_sm is None:
+        self._model_sm = messaging.SubMaster(['modelV2'])
+      self._model_sm.update(0)
+      if not self._model_sm.seen['modelV2']:
+        return None
+      vel = self._model_sm['modelV2'].velocity
+      if not len(vel.x):
+        return None
+      if len(vel.t) == len(vel.x):
+        future = [float(v) for tm, v in zip(vel.t, vel.x) if 0.0 < tm <= JVE_MODEL_LOOKAHEAD]
+      else:
+        future = [float(v) for v in vel.x[1:]]
+      if not future:
+        return float(vel.x[0])
+      v_now = float(vel.x[0])
+      v_min = min(future)
+      return v_min if v_min < v_now - 0.4 else future[-1]
+    except Exception:
+      return None
 
   def _track_set_buttons(self, CS):
     """Remember a finger on the set buttons so curve slow does not fight it."""
@@ -172,15 +197,10 @@ class CarController(CarControllerBase):
   def _steer_switch(self, CS):
     """Dash LKAS button toggles comma steering and ACC, and is remembered."""
     try:
-      if self._lkas_params is None:
-        self._lkas_params = Params()
-        self._lkas_disabled = bool(self._lkas_params.get_bool("LkasDisabled"))
-        if self._lkas_disabled:
-          self.auto_enable_acc = False
       pressed = bool(getattr(CS, "lkas_button", False))
       if pressed and not self._lkas_button_prev:
         self._lkas_disabled = not self._lkas_disabled
-        self._lkas_params.put_bool("LkasDisabled", self._lkas_disabled)
+        self._params.put_bool("LkasDisabled", self._lkas_disabled)
         self.auto_enable_acc = self._acc_on_start and not self._lkas_disabled
         if self.auto_enable_acc:
           self._acc_on_until = self.frame + JVE_ACC_ON_FRAMES
@@ -227,8 +247,8 @@ class CarController(CarControllerBase):
       elif CS.out.cruiseState.available:
         self.auto_enable_acc = False
         try:
-          self._read_curve()
-          user_busy = self._prev_up or self._prev_down
+          self.read_target_params()
+          user_busy = self._prev_up or self._prev_down or bool(getattr(CS, "acc_resume", False))
           burst = getattr(self, "_curve_burst", 0)
           tap_ready = (self.frame - self._curve_tap_frame) * DT_CTRL >= JVE_CURVE_TAP_GAP
           if burst > 0:
@@ -237,23 +257,26 @@ class CarController(CarControllerBase):
             can_sends.append(chryslercan.create_cruise_buttons(
               self.packer, CS.button_counter + 1, das_bus,
               decel=self._curve_burst_down, accel=not self._curve_burst_down))
-          elif (self._curve_on and not user_busy and tap_ready
+          elif (not user_busy and tap_ready and CC.enabled
                 and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_CURVE_MIN_SPEED):
-            set_speed = float(CS.out.cruiseState.speed)
-            target = self._curve_target
+            car_set = float(CS.out.cruiseState.speed)
+            comma_set = float(CC.hudControl.setSpeed)
+            target = self._model_target_speed()
+            if self._curve_on and self._curve_target is not None:
+              target = self._curve_target if target is None else min(target, self._curve_target)
             # Never ask for more than 20 mph under current speed. The Jeep
             # slows by the set speed, not by a brake command.
             if target is not None:
               target = max(target, CS.out.vEgo - JVE_CURVE_MAX_DROP)
+            # Never exceed comma's set speed (ignore unset/zero sentinel values).
+            if 0.0 < comma_set < 65.0:
+              target = comma_set if target is None else min(target, comma_set)
             down = None
-            if target is not None and target < set_speed - 0.4:
-              if self._user_set is None or set_speed > self._user_set:
-                self._user_set = set_speed
-              down = True
-            elif self._user_set is not None and set_speed < self._user_set - 0.4 and (target is None or target >= set_speed):
-              down = False
-            elif self._user_set is not None and abs(set_speed - self._user_set) < 0.5:
-              self._user_set = None
+            if target is not None:
+              if target < car_set - 0.4:
+                down = True
+              elif target > car_set + 0.4:
+                down = False
             if down is not None:
               # Three frames is a tap (1 mph). A longer hold is the stock 5 mph step.
               self._curve_burst = 2
@@ -362,10 +385,8 @@ class CarController(CarControllerBase):
   def _brake_hold_enabled(self):
     if self.CP.carFingerprint not in _BRAKE_HOLD_CARS:
       return False
-    if self._bh_params is None or self.frame % 50 == 0:
-      if self._bh_params is None:
-        self._bh_params = Params()
-      self._brake_hold_on = self._bh_params.get_bool("BrakeHold")
+    if self._brake_hold_on is None or self.frame % 50 == 0:
+      self._brake_hold_on = self._params.get_bool("BrakeHold")
     return self._brake_hold_on
 
   def _brake_hold(self, CC, CS, can_sends):

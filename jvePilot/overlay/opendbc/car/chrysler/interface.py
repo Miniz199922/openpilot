@@ -31,6 +31,11 @@ class CarInterface(CarInterfaceBase):
 
     # radar parsing needs some work, see https://github.com/commaai/openpilot/issues/26842
     ret.radarUnavailable = True # Bus.radar not in DBC[candidate][Bus.radar]
+    if candidate not in CUSW_CARS:
+      # Separate comma's set speed from the car's PCM set speed so CarController
+      # can adjust stock ACC to track the model's target speed.
+      ret.openpilotLongitudinalControl = True
+      ret.pcmCruise = False
     ret.steerActuatorDelay = 0.1
     ret.steerLimitTimer = 0.4
 

@@ -26,6 +26,8 @@ class CarState(CarStateBase):
     self.distance_button = 0
     self.acc_set_up = False
     self.acc_set_down = False
+    self.acc_resume = False
+    self.acc_cancel = False
     self.lkas_button = False
     self.lkas_heartbit = None
     self.brake_hold = False
@@ -49,6 +51,10 @@ class CarState(CarStateBase):
     ret = structs.CarState()
 
     prev_distance_button = self.distance_button
+    prev_acc_set_up = self.acc_set_up
+    prev_acc_set_down = self.acc_set_down
+    prev_acc_resume = self.acc_resume
+    prev_acc_cancel = self.acc_cancel
     self.distance_button = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Dec"]
 
     # lock info
@@ -193,9 +199,11 @@ class CarState(CarStateBase):
     try:
       self.acc_set_up = cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1
       self.acc_set_down = cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1
+      self.acc_resume = cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1
     except Exception:
       self.acc_set_up = False
       self.acc_set_down = False
+      self.acc_resume = False
     # Dash LKAS button. The heartbeat is the camera's copy on bus 2.
     self.lkas_button = False
     self.lkas_heartbit = None
@@ -211,7 +219,16 @@ class CarState(CarStateBase):
       except Exception:
         self.lkas_heartbit = None
 
-    ret.buttonEvents = create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise})
+    ret.buttonEvents = [
+      *create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise}),
+      *create_button_events(int(self.acc_set_up), int(prev_acc_set_up), {1: ButtonType.accelCruise}),
+      *create_button_events(int(self.acc_set_down), int(prev_acc_set_down), {1: ButtonType.decelCruise}),
+      *create_button_events(int(self.acc_resume), int(prev_acc_resume), {1: ButtonType.resumeCruise}),
+      *create_button_events(int(self.acc_cancel), int(prev_acc_cancel), {1: ButtonType.cancel}),
+    ]
+    ret.buttonEnable = self.update_button_enable(ret.buttonEvents) or (
+      not self.CP.pcmCruise and any(b.type == ButtonType.resumeCruise and not b.pressed for b in ret.buttonEvents)
+    )
 
     return ret
 
