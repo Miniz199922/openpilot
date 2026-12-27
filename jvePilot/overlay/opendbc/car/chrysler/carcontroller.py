@@ -249,7 +249,8 @@ class CarController(CarControllerBase):
           # Follow the beta: control acceleration, not speed.
           # Compare the planner's desired accel to the actual and adjust torque.
           try:
-            a_target = float(CC.actuators.accel) if CC.longActive else 0.0
+            # Cap at stock ACC levels. Stock pulls at 0.5 m/s2 even well under.
+            a_target = min(a_target, 0.5)
             a_ego = float(CS.out.aEgo)
             error = a_target - a_ego
             # Coast window from the beta. Within 2 mph, do not chase.
