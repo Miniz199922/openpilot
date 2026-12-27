@@ -414,6 +414,9 @@ class CarController(CarControllerBase):
       # Older EPS (no higher min speed flag) faults if the bit ever turns off.
       # Newer EPS is fine with it off. Only latch it for the older ones.
       lkas_control_bit = lat or (self._older_eps and self.lkas_control_bit_prev)
+      # Turn the bit off when not in drive so park and reverse do not fault.
+      if CS.out.gearShifter not in _DRIVE_GEARS:
+        lkas_control_bit = False
       # Pacifica EPS faults if the bit turns on while the driver is turning.
       # Hold it off until the wheel is still.
       if lkas_control_bit and not self.lkas_control_bit_prev:
