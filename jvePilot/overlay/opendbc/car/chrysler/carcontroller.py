@@ -299,6 +299,10 @@ class CarController(CarControllerBase):
       # Newer EPS is fine with it off. Only latch it for the older ones.
       lkas_control_bit = lat or (self._older_eps and self.lkas_control_bit_prev)
       if lkas_control_bit and not self.lkas_control_bit_prev:
+        # Pacifica EPS faults if the bit turns on while the driver is turning.
+        # Hold it off until the wheel is still.
+        if abs(CS.out.steeringTorqueEps) > 100:
+          lkas_control_bit = False
         if self.next_lkas_control_change == 0:
           self.next_lkas_control_change = self.frame + JVE_BIT_DELAY
       else:
