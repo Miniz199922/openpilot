@@ -256,12 +256,12 @@ class CarController(CarControllerBase):
             a_target = float(CC.actuators.accel) if CC.longActive else 0.0
             a_ego = float(CS.out.aEgo)
             error = a_target - a_ego
-            # Accumulate when under, bleed when over.
+            # Accumulate faster when well under so 26 to 45 is not a crawl.
             adj = getattr(self, "_torq_adj", 0.0)
-            if error > 0.15:
-              adj = min(80.0, adj + error * 8.0)
+            if error > 0.1:
+              adj = min(150.0, adj + error * 15.0)
             elif error < -0.1:
-              adj = max(0.0, adj + error * 12.0)
+              adj = max(0.0, adj + error * 10.0)
             self._torq_adj = adj
             # Soft from a stop.
             launch = 0.4 if CS.out.vEgo < 3.0 else 1.0
