@@ -400,9 +400,11 @@ class CarController(CarControllerBase):
       self.params.STEER_DELTA_DOWN = self._steer_down
     if self.frame % self.params.STEER_STEP == 0:
       lkas_control_bit = lat
-      # Once the bit is on, some Jeeps fault if it ever goes back off.
-      # Keep it on and send 0 torque instead.
-      if self.lkas_control_bit_prev:
+      # Older EPS (no higher min speed flag) faults if the bit ever turns off.
+      # Newer EPS is fine with it off. Only latch it for the older ones.
+      from opendbc.car.chrysler.values import ChryslerFlags
+      older_eps = not (self.CP.flags & ChryslerFlags.HIGHER_MIN_STEERING_SPEED)
+      if older_eps and self.lkas_control_bit_prev:
         lkas_control_bit = True
       if lkas_control_bit and not self.lkas_control_bit_prev:
         if self.next_lkas_control_change == 0:
