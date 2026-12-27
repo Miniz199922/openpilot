@@ -266,7 +266,8 @@ class CarController(CarControllerBase):
             prev_t = getattr(self, "_smooth_torque", 0.0)
             # Softer from a stop, stronger when the gap is big.
             launch = 0.6 if CS.out.vEgo < 2.0 else 1.0
-            if gap > 0.6:
+            # Wider buffer so it does not hunt. Hold between -2 and +1.
+            if gap > 1.0:
               try:
                 from openpilot.common.params import Params
                 p = int(Params().get("LongitudinalPersonality") or 1)
