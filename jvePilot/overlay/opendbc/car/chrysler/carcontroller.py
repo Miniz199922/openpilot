@@ -258,7 +258,7 @@ class CarController(CarControllerBase):
             error = a_target - a_ego
             # Coast window from the beta. Within 2 mph, do not chase.
             set_ms = float(CS.out.cruiseState.speed)
-            coast = abs(CS.out.vEgo - set_ms) < 0.9 if set_ms > 1.0 else False
+            coast = abs(CS.out.vEgo - set_ms) < 1.5 if set_ms > 1.0 else False
             adj = getattr(self, "_torq_adj", 0.0)
             if not coast:
               if error > 0.1:
