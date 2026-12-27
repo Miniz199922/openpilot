@@ -241,7 +241,7 @@ class CarController(CarControllerBase):
         if stop_req or a_target < -0.25:
           brake = a_target if CC.longActive else -0.5
           if stopped:
-            brake = min(-2.5, brake)
+            brake = min(-1.5, brake)
           torque = None
           torque_req = False
         else:
