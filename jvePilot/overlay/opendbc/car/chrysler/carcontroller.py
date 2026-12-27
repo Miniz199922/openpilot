@@ -2,8 +2,10 @@ from opendbc.can import CANPacker
 from opendbc.car import Bus, DT_CTRL, structs
 from opendbc.car.lateral import apply_meas_steer_torque_limits
 from opendbc.car.chrysler import chryslercan
-from opendbc.car.chrysler.values import CAR, RAM_CARS, CarControllerParams
+from opendbc.car.chrysler.values import CAR, RAM_CARS, CarControllerParams, ChryslerFlags
 from opendbc.car.interfaces import CarControllerBase
+from openpilot.cereal import log, messaging
+from openpilot.common.params import Params
 
 GearShifter = structs.CarState.GearShifter
 
@@ -36,7 +38,6 @@ _PACIFICA = {
   CAR.CHRYSLER_PACIFICA_2019_HYBRID,
   CAR.CHRYSLER_PACIFICA_2020,
 }
-JVE_PACIFICA_LIE_SPEED = 17.5  # m/s, 39 mph
 # Chrysler reports Drive as low. Accept both.
 _DRIVE_GEARS = (GearShifter.drive, GearShifter.low)
 
@@ -68,7 +69,6 @@ class CarController(CarControllerBase):
     self.last_button_frame = 0
     self._acc_on_start = True
     try:
-      from openpilot.common.params import Params
       self._acc_on_start = bool(Params().get("AccOnStart", return_default=True))
     except Exception:
       self._acc_on_start = True
@@ -97,6 +97,7 @@ class CarController(CarControllerBase):
     self._lkas_disabled = False
     self._lkas_button_prev = False
     self._acc_on_until = JVE_ACC_ON_FRAMES
+    self._older_eps = not (CP.flags & ChryslerFlags.HIGHER_MIN_STEERING_SPEED)
 
   def _calibration_done(self):
     """LKAS stays off only while 1.0 reports the camera is not calibrated."""
@@ -104,8 +105,6 @@ class CarController(CarControllerBase):
       return True
     if self._cal_sm is None:
       try:
-        from openpilot.cereal import log
-        import openpilot.cereal.messaging as messaging
         self._cal_status = log.ExtrinsicsCalibration.Status.calibrated
         self._cal_sm = messaging.SubMaster(['extrinsicsCalibration'])
       except Exception:
@@ -125,7 +124,7 @@ class CarController(CarControllerBase):
     or the EPS rejects torque. Force it even when ACC is not set."""
     if self.CP.carFingerprint not in _PACIFICA:
       return False
-    if CS.out.vEgo >= JVE_PACIFICA_LIE_SPEED:
+    if CS.out.vEgo >= self.CP.minSteerSpeed:
       return False
     if CS.out.gearShifter not in _DRIVE_GEARS:
       return False
@@ -140,7 +139,6 @@ class CarController(CarControllerBase):
     self._wp_frame = self.frame
     try:
       if getattr(self, "_wp_sm", None) is None:
-        import openpilot.cereal.messaging as messaging
         self._wp_sm = messaging.SubMaster(["can"])
       self._wp_sm.update(0)
       if self._wp_sm.seen["can"]:
@@ -157,7 +155,6 @@ class CarController(CarControllerBase):
       self._curve_checks += 1
       if self._curve_checks % 20 != 1 and self._curve_target is not None:
         return
-      from openpilot.common.params import Params
       if not hasattr(self, "_curve_params"):
         self._curve_params = Params()
       self._curve_on = self._curve_params.get_bool("CurveSlow")
@@ -176,7 +173,6 @@ class CarController(CarControllerBase):
     """Dash LKAS button toggles comma steering and ACC, and is remembered."""
     try:
       if self._lkas_params is None:
-        from openpilot.common.params import Params
         self._lkas_params = Params()
         self._lkas_disabled = bool(self._lkas_params.get_bool("LkasDisabled"))
         if self._lkas_disabled:
@@ -202,7 +198,7 @@ class CarController(CarControllerBase):
     # only makes this EPS stiff, which is the heavy wheel that does not follow.
     lat = bool(CC.latActive) and self._calibration_done() and not relax and not self._lkas_disabled
     # No white panda: drop lat under 39 so the EPS does not fault. Stock behavior.
-    if not self._has_white_panda() and CS.out.vEgo < JVE_PACIFICA_LIE_SPEED:
+    if not self._has_white_panda() and CS.out.vEgo < self.CP.minSteerSpeed:
       lat = False
     # Pacifica under 39: keep the white panda lying so always-on steers
     # without a set speed. Same idea as the Jeep, which has no 39 block.
@@ -299,19 +295,14 @@ class CarController(CarControllerBase):
       self.params.STEER_DELTA_UP = self._steer_up
       self.params.STEER_DELTA_DOWN = self._steer_down
     if self.frame % self.params.STEER_STEP == 0:
-      lkas_control_bit = lat
-      # Pacifica EPS faults if the bit turns on while the driver is turning.
-      # Hold it off until the wheel is still.
-      if lkas_control_bit and not self.lkas_control_bit_prev:
-        if abs(CS.out.steeringTorqueEps) > 100:
-          lkas_control_bit = False
       # Older EPS (no higher min speed flag) faults if the bit ever turns off.
       # Newer EPS is fine with it off. Only latch it for the older ones.
-      from opendbc.car.chrysler.values import ChryslerFlags
-      older_eps = not (self.CP.flags & ChryslerFlags.HIGHER_MIN_STEERING_SPEED)
-      if older_eps and self.lkas_control_bit_prev:
-        lkas_control_bit = True
+      lkas_control_bit = lat or (self._older_eps and self.lkas_control_bit_prev)
       if lkas_control_bit and not self.lkas_control_bit_prev:
+        # Pacifica EPS faults if the bit turns on while the driver is turning.
+        # Hold it off until the wheel is still.
+        if abs(CS.out.steeringTorqueEps) > 100:
+          lkas_control_bit = False
         if self.next_lkas_control_change == 0:
           self.next_lkas_control_change = self.frame + JVE_BIT_DELAY
       else:
@@ -369,7 +360,6 @@ class CarController(CarControllerBase):
     if self.CP.carFingerprint not in _BRAKE_HOLD_CARS:
       return False
     if self._bh_params is None or self.frame % 50 == 0:
-      from openpilot.common.params import Params
       if self._bh_params is None:
         self._bh_params = Params()
       self._brake_hold_on = self._bh_params.get_bool("BrakeHold")
