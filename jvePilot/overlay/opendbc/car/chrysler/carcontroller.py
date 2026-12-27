@@ -256,12 +256,17 @@ class CarController(CarControllerBase):
             a_target = float(CC.actuators.accel) if CC.longActive else 0.0
             a_ego = float(CS.out.aEgo)
             error = a_target - a_ego
-            # Accumulate faster when well under so 26 to 45 is not a crawl.
+            # Coast window from the beta. Within 2 mph, do not chase.
+            set_ms = float(CS.out.cruiseState.speed)
+            coast = abs(CS.out.vEgo - set_ms) < 0.9 if set_ms > 1.0 else False
             adj = getattr(self, "_torq_adj", 0.0)
-            if error > 0.1:
-              adj = min(150.0, adj + error * 15.0)
-            elif error < -0.1:
-              adj = max(0.0, adj + error * 10.0)
+            if not coast:
+              if error > 0.1:
+                adj = min(150.0, adj + error * 15.0)
+              elif error < -0.1:
+                adj = max(0.0, adj + error * 10.0)
+            else:
+              adj = max(0.0, adj - 2.0)
             self._torq_adj = adj
             # Soft from a stop.
             launch = 0.4 if CS.out.vEgo < 3.0 else 1.0
@@ -272,13 +277,23 @@ class CarController(CarControllerBase):
               p = 1
             scale = 1.2 if p == 0 else (0.75 if p == 2 else 1.0)
             t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-            if a_target > 0.1:
+            if coast and -0.2 < a_target < 0.2:
+              torque = None
+              torque_req = False
+              brake = None
+              self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.95
+            elif a_target > 0.1:
               raw = min(t_max, (20.0 + adj) * scale * launch)
               prev = getattr(self, "_smooth_torque", 0.0)
               torque = prev * 0.8 + raw * 0.2
               self._smooth_torque = torque
               torque_req = True
               brake = None
+            elif -0.3 < a_target < 0 and CS.out.vEgo > 5.0:
+              torque = None
+              torque_req = False
+              brake = None
+              self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.9
             elif a_target < -0.3:
               brake = max(-1.5, a_target * 0.5)
               torque = None
