@@ -296,10 +296,12 @@ class CarController(CarControllerBase):
             torque_req = True
             brake = None
 
-        can_sends.append(chryslercan.das_3_command(
-          self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
-          stop_req, brake if brake is None or -3.5 <= brake <= 0 else max(-3.5, min(0, brake)),
-          brake is not None, CS.das_3))
+        # Rate limit so we do not flood the bus. Stock sends slower than 100 Hz.
+        if self.frame % 2 == 0:
+          can_sends.append(chryslercan.das_3_command(
+            self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
+            stop_req, brake if brake is None or -3.5 <= brake <= 0 else max(-3.5, min(0, brake)),
+            brake is not None, CS.das_3))
       except Exception:
         pass
 
