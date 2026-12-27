@@ -273,9 +273,9 @@ class CarController(CarControllerBase):
                 p = 1
               scale = 1.3 if p == 0 else (0.7 if p == 2 else 1.0)
               t_max = max(250.0, float(getattr(CS, "torqMax", 500)))
-              # More pull when well under, so 25 to 45 is not a crawl.
-              boost = 1.0 + min(gap * 0.15, 1.5)
-              raw = min(t_max, (40.0 + integ + gap * 12.0) * scale * launch * boost)
+              # Softer pull so it is not too aggressive.
+              boost = 1.0 + min(gap * 0.1, 0.8)
+              raw = min(t_max, (30.0 + integ + gap * 8.0) * scale * launch * boost)
               torque = prev_t * 0.7 + raw * 0.3
               self._smooth_torque = torque
               torque_req = True
