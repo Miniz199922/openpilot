@@ -56,7 +56,8 @@ JVE_BIT_DELAY = 70
 JVE_CURVE_MIN_SPEED = 5.0
 JVE_CURVE_MAX_DROP = 8.9   # m/s, 20 mph under current speed
 JVE_CURVE_TAP_GAP = 0.6    # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
-JVE_MODEL_LOOKAHEAD = 10.0 # s, modelV2.velocity lookahead horizon
+JVE_ACCEL_ACCEL_THRESH = 0.15  # m/s^2, planner accel above this taps ACCEL toward comma set speed
+JVE_ACCEL_DECEL_THRESH = 0.25  # m/s^2, planner decel below -this taps DECEL
 
 
 class CarController(CarControllerBase):
@@ -83,7 +84,7 @@ class CarController(CarControllerBase):
     self._cal_sm = None
     self._cal_status = None
     self._cal_failed = False
-    self._model_sm = None
+    self._long_sm = None
 
     self.packer = CANPacker(dbc_names[Bus.pt])
     self.params = CarControllerParams(CP)
@@ -166,28 +167,18 @@ class CarController(CarControllerBase):
       self._curve_on = False
       self._curve_target = None
 
-  def _model_target_speed(self):
-    """Target speed (m/s) from modelV2.velocity.x over the lookahead horizon."""
+  def _long_plan_accel(self):
+    """Return (aTarget, shouldStop) from longitudinalPlan, or (None, False) if unseen."""
     try:
-      if self._model_sm is None:
-        self._model_sm = messaging.SubMaster(['modelV2'])
-      self._model_sm.update(0)
-      if not self._model_sm.seen['modelV2']:
-        return None
-      vel = self._model_sm['modelV2'].velocity
-      if not len(vel.x):
-        return None
-      if len(vel.t) == len(vel.x):
-        future = [float(v) for tm, v in zip(vel.t, vel.x) if 0.0 < tm <= JVE_MODEL_LOOKAHEAD]
-      else:
-        future = [float(v) for v in vel.x[1:]]
-      if not future:
-        return float(vel.x[0])
-      v_now = float(vel.x[0])
-      v_min = min(future)
-      return v_min if v_min < v_now - 0.4 else future[-1]
+      if self._long_sm is None:
+        self._long_sm = messaging.SubMaster(['longitudinalPlan'])
+      self._long_sm.update(0)
+      if not self._long_sm.seen['longitudinalPlan']:
+        return None, False
+      lp = self._long_sm['longitudinalPlan']
+      return float(lp.aTarget), bool(lp.shouldStop)
     except Exception:
-      return None
+      return None, False
 
   def _track_set_buttons(self, CS):
     """Remember a finger on the set buttons so curve slow does not fight it."""
@@ -261,22 +252,23 @@ class CarController(CarControllerBase):
                 and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_CURVE_MIN_SPEED):
             car_set = float(CS.out.cruiseState.speed)
             comma_set = float(CC.hudControl.setSpeed)
-            target = self._model_target_speed()
-            if self._curve_on and self._curve_target is not None:
-              target = self._curve_target if target is None else min(target, self._curve_target)
-            # Never ask for more than 20 mph under current speed. The Jeep
-            # slows by the set speed, not by a brake command.
-            if target is not None:
-              target = max(target, CS.out.vEgo - JVE_CURVE_MAX_DROP)
+            min_car_set = CS.out.vEgo - JVE_CURVE_MAX_DROP
             # Never exceed comma's set speed (ignore unset/zero sentinel values).
-            if 0.0 < comma_set < 65.0:
-              target = comma_set if target is None else min(target, comma_set)
+            ceiling = comma_set if 0.0 < comma_set < 65.0 else None
+            if self._curve_on and self._curve_target is not None:
+              curve_cap = max(self._curve_target, min_car_set)
+              ceiling = curve_cap if ceiling is None else min(ceiling, curve_cap)
+            a_target, should_stop = self._long_plan_accel()
             down = None
-            if target is not None:
-              if target < car_set - 0.4:
+            if ceiling is not None and car_set > ceiling + 0.4:
+              down = True
+            elif a_target is not None:
+              if (should_stop or a_target < -JVE_ACCEL_DECEL_THRESH) and car_set > min_car_set + 0.4:
                 down = True
-              elif target > car_set + 0.4:
+              elif not should_stop and a_target > JVE_ACCEL_ACCEL_THRESH and (ceiling is None or car_set < ceiling - 0.4):
                 down = False
+            elif ceiling is not None and car_set < ceiling - 0.4:
+              down = False
             if down is not None:
               # Three frames is a tap (1 mph). A longer hold is the stock 5 mph step.
               self._curve_burst = 2

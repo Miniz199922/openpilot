@@ -237,7 +237,7 @@ class Controls:
     # A Chrysler brake press drops stock ACC. The panda then discards the LKAS
     # torque frame, so the icon stays green and the wheel goes light. Do not
     # send that cancel while lateral is still being held.
-    if self.CP.brand == "chrysler" and (bool(CS.brakePressed) or CC.latActive):
+    if self.CP.brand == "chrysler" and (bool(CS.brakePressed) or CC.latActive or CC.enabled):
       CC.cruiseControl.cancel = False
     else:
       CC.cruiseControl.cancel = CS.cruiseState.enabled and (not CC.enabled or not self.CP.pcmCruise)
