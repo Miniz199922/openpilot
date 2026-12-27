@@ -237,8 +237,9 @@ class CarController(CarControllerBase):
         a_target = float(CC.actuators.accel) if CC.longActive else 0.0
         stopping = CC.actuators.longControlState == 2 if CC.longActive else False
         # Jeep still shows ~0.1 mph when stopped. Treat that as stopped so the brake holds.
+        # Require a clear go request before releasing, so it does not creep at a stop sign.
         stopped = CS.out.standstill or CS.out.vEgo < 0.5
-        stop_req = stopping or (stopped and a_target <= 0)
+        stop_req = stopping or (stopped and a_target < 0.3)
         go_req = stopped and not stop_req
 
         if stop_req or a_target < -0.25:
