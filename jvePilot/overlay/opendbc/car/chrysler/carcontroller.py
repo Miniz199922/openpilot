@@ -235,13 +235,13 @@ class CarController(CarControllerBase):
         # Jeep still shows ~0.1 mph when stopped. Treat that as stopped so the brake holds.
         # Require a clear go request before releasing, so it does not creep at a stop sign.
         stopped = CS.out.standstill or CS.out.vEgo < 0.5
-        stop_req = stopping or (stopped and a_target < 0.3)
+        stop_req = stopping or (stopped and a_target < 0.5)
         go_req = stopped and not stop_req
 
         if stop_req or a_target < -0.25:
           brake = a_target if CC.longActive else -0.5
           if stopped:
-            brake = min(-2.0, brake)
+            brake = min(-2.5, brake)
           torque = None
           torque_req = False
         else:
