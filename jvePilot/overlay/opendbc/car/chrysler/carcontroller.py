@@ -250,52 +250,48 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Smooth transitions so it does not hunt between gas and brake.
+          # Follow the beta: control acceleration, not speed.
+          # Compare the planner's desired accel to the actual and adjust torque.
           try:
-            set_ms = float(CS.out.cruiseState.speed)
-            if set_ms < 1.0:
-              set_ms = max(CS.out.vEgo, 5.0)
-            gap = set_ms - CS.out.vEgo
-            # Integral: accumulate slowly while under, bleed faster while over.
-            integ = getattr(self, "_integ", 0.0)
-            if gap > 0.5:
-              integ = min(40.0, integ + gap * 0.15)
-            elif gap < -0.2:
-              integ = max(0.0, integ + gap * 0.5)
-            self._integ = integ
-            prev_t = getattr(self, "_smooth_torque", 0.0)
-            # Softer from a stop, stronger when the gap is big.
-            # Much softer from a stop so it does not jump to 24.
-            launch = 0.35 if CS.out.vEgo < 4.0 else 1.0
-            # Wider buffer so it does not hunt. Hold between -2 and +1.
-            if gap > 1.0:
-              try:
-                from openpilot.common.params import Params
-                p = int(Params().get("LongitudinalPersonality") or 1)
-              except Exception:
-                p = 1
-              scale = 1.3 if p == 0 else (0.7 if p == 2 else 1.0)
-              t_max = max(250.0, float(getattr(CS, "torqMax", 500)))
-              # Softer pull so it is not too aggressive.
-              boost = 1.0 + min(gap * 0.1, 0.8)
-              raw = min(t_max, (30.0 + integ + gap * 8.0) * scale * launch * boost)
-              torque = prev_t * 0.7 + raw * 0.3
+            a_target = float(CC.actuators.accel) if CC.longActive else 0.0
+            a_ego = float(CS.out.aEgo)
+            error = a_target - a_ego
+            # Accumulate when under, bleed when over.
+            adj = getattr(self, "_torq_adj", 0.0)
+            if error > 0.15:
+              adj = min(80.0, adj + error * 8.0)
+            elif error < -0.1:
+              adj = max(0.0, adj + error * 12.0)
+            self._torq_adj = adj
+            # Soft from a stop.
+            launch = 0.4 if CS.out.vEgo < 3.0 else 1.0
+            try:
+              from openpilot.common.params import Params
+              p = int(Params().get("LongitudinalPersonality") or 1)
+            except Exception:
+              p = 1
+            scale = 1.2 if p == 0 else (0.75 if p == 2 else 1.0)
+            t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
+            if a_target > 0.1:
+              raw = min(t_max, (20.0 + adj) * scale * launch)
+              prev = getattr(self, "_smooth_torque", 0.0)
+              torque = prev * 0.8 + raw * 0.2
               self._smooth_torque = torque
               torque_req = True
               brake = None
-            elif gap < -1.5:
-              brake = max(-1.0, min(-0.1, gap * 0.08))
+            elif a_target < -0.3:
+              brake = max(-1.5, a_target * 0.5)
               torque = None
               torque_req = False
-              self._smooth_torque = prev_t * 0.9
+              self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.9
             else:
-              # Inside the buffer. Steady hold, no chasing.
-              torque = max(6.0, min(integ, 12.0))
-              self._smooth_torque = torque
-              torque_req = True
+              # Near zero. Coast.
+              torque = None
+              torque_req = False
               brake = None
+              self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.95
           except Exception:
-            torque = 40.0
+            torque = 30.0
             torque_req = True
             brake = None
 
