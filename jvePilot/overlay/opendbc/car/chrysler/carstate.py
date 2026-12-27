@@ -225,9 +225,6 @@ class CarState(CarStateBase):
       *create_button_events(int(self.acc_resume), int(prev_acc_resume), {1: ButtonType.resumeCruise}),
       *create_button_events(int(self.acc_cancel), int(prev_acc_cancel), {1: ButtonType.cancel}),
     ]
-    ret.buttonEnable = self.update_button_enable(ret.buttonEvents) or (
-      not self.CP.pcmCruise and any(b.type == ButtonType.resumeCruise and not b.pressed for b in ret.buttonEvents)
-    )
 
     return ret
 
