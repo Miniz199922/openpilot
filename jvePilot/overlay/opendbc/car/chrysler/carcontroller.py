@@ -241,7 +241,10 @@ class CarController(CarControllerBase):
         if stop_req or a_target < -0.25:
           brake = a_target if CC.longActive else -0.5
           if stopped:
-            brake = min(-1.5, brake)
+            brake = min(-2.0, brake)
+            # Fidget from the beta. Tiny change keeps the actuator from locking.
+            if self.frame % 100 < 50:
+              brake += 0.01
           torque = None
           torque_req = False
         else:
