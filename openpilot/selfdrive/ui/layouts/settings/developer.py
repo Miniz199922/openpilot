@@ -175,12 +175,6 @@ class DeveloperLayout(Widget):
       initial_state=self._params.get_bool("AccOnStart"),
       callback=self._on_acc_on_start,
     )
-    self._curve_slow_toggle = toggle_item(
-      lambda: tr("Slow in curves"),
-      description=lambda: tr("Lowers the ACC set speed for a curve about 10 seconds ahead, then raises it again. Never more than 12 mph under your current speed. Pacifica and Jeep."),
-      initial_state=self._params.get_bool("CurveSlow"),
-      callback=self._on_curve_slow,
-    )
     self._county_button = button_item(
       lambda: tr("Download this county street name data"),
       county_button,
@@ -201,7 +195,6 @@ class DeveloperLayout(Widget):
       self._path_chime_toggle,
       self._reverse_camera_toggle,
       self._acc_on_start_toggle,
-      self._curve_slow_toggle,
       self._speed_limit_toggle,
       self._street_names_toggle,
       self._street_size_item,
@@ -258,7 +251,6 @@ class DeveloperLayout(Widget):
       ("PathChime", self._path_chime_toggle),
       ("ReverseCamera", self._reverse_camera_toggle),
       ("AccOnStart", self._acc_on_start_toggle),
-      ("CurveSlow", self._curve_slow_toggle),
       ("SpeedLimit", self._speed_limit_toggle),
       ("StreetNames", self._street_names_toggle),
     ):
@@ -299,9 +291,6 @@ class DeveloperLayout(Widget):
 
   def _on_acc_on_start(self, state: bool):
     self._params.put_bool("AccOnStart", state, block=True)
-
-  def _on_curve_slow(self, state: bool):
-    self._params.put_bool("CurveSlow", state, block=True)
 
   def _on_county(self):
     start_county_download()

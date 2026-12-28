@@ -54,12 +54,17 @@ JVE_HARD_ANGLE = 180.0
 JVE_ACC_ON_FRAMES = 500
 # EPS faults if the control bit rises the same frame torque appears.
 JVE_BIT_DELAY = 70
-JVE_CURVE_MIN_SPEED = 5.0
-JVE_CURVE_MAX_DROP = 8.9   # m/s, 20 mph under current speed
-JVE_CURVE_TAP_GAP = 0.6    # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
+JVE_ACC_MIN_SPEED = 5.0
+JVE_ACC_MAX_DROP = 8.9     # m/s, 20 mph under current speed
+JVE_ACC_TAP_GAP = 0.6      # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
 JVE_SPEED_TOL = 0.22       # m/s, half of 1 mph (0.447 m/s) so ACC reaches exact set speed without hunting
 JVE_ACCEL_ACCEL_THRESH = 0.05  # m/s^2, planner accel above this taps ACCEL toward comma set speed
 JVE_ACCEL_DECEL_THRESH = 0.25  # m/s^2, planner decel below -this taps DECEL
+JVE_ACC_PERSONALITY_CAP = {
+  log.LongitudinalPersonality.aggressive: 16.0 * CV.MPH_TO_MS,
+  log.LongitudinalPersonality.standard: 8.0 * CV.MPH_TO_MS,
+  log.LongitudinalPersonality.relaxed: 4.0 * CV.MPH_TO_MS,
+}
 
 
 class CarController(CarControllerBase):
@@ -96,11 +101,10 @@ class CarController(CarControllerBase):
     self.brake_hold_decel = 0.0
     self.last_das_3_counter = -1
     self._brake_hold_on = None
-    self._curve_on = False
-    self._curve_checks = 0
-    self._curve_target = None
+    self._param_checks = 0
     self._is_metric = False
-    self._curve_tap_frame = -1000
+    self._personality = log.LongitudinalPersonality.standard
+    self._acc_tap_frame = -1000
     self._prev_up = False
     self._prev_down = False
     self._lkas_button_prev = False
@@ -160,16 +164,13 @@ class CarController(CarControllerBase):
 
   def read_target_params(self):
     try:
-      self._curve_checks += 1
-      if self._curve_checks % 20 != 1 and self._curve_target is not None:
+      self._param_checks += 1
+      if self._param_checks % 20 != 1:
         return
-      self._curve_on = self._params.get_bool("CurveSlow")
       self._is_metric = self._params.get_bool("IsMetric")
-      raw = self._params.get("CurveTarget")
-      self._curve_target = float(raw) if raw not in (None, b"", "") else None
+      self._personality = self._params.get("LongitudinalPersonality", return_default=True)
     except Exception:
-      self._curve_on = False
-      self._curve_target = None
+      pass
 
   def _long_plan_accel(self):
     """Return (aTarget, shouldStop) from longitudinalPlan, or (None, False) if unseen."""
@@ -185,7 +186,7 @@ class CarController(CarControllerBase):
       return None, False
 
   def _track_set_buttons(self, CS):
-    """Remember a finger on the set buttons so curve slow does not fight it."""
+    """Remember a finger on the set buttons so ACC speed tracking does not fight it."""
     self._prev_up = bool(getattr(CS, "acc_set_up", False))
     self._prev_down = bool(getattr(CS, "acc_set_down", False))
 
@@ -244,30 +245,31 @@ class CarController(CarControllerBase):
         try:
           self.read_target_params()
           user_busy = self._prev_up or self._prev_down or bool(getattr(CS, "acc_resume", False))
-          burst = getattr(self, "_curve_burst", 0)
-          tap_ready = (self.frame - self._curve_tap_frame) * DT_CTRL >= JVE_CURVE_TAP_GAP
+          burst = getattr(self, "_acc_burst", 0)
+          tap_ready = (self.frame - self._acc_tap_frame) * DT_CTRL >= JVE_ACC_TAP_GAP
           if burst > 0:
-            self._curve_burst = burst - 1
+            self._acc_burst = burst - 1
             self.last_button_frame = self.frame
             can_sends.append(chryslercan.create_cruise_buttons(
               self.packer, CS.button_counter + 1, das_bus,
-              decel=self._curve_burst_down, accel=not self._curve_burst_down))
+              decel=self._acc_burst_down, accel=not self._acc_burst_down))
           elif (not user_busy and tap_ready and CC.enabled
-                and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_CURVE_MIN_SPEED):
+                and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_ACC_MIN_SPEED):
             car_set = float(CS.out.cruiseState.speed)
             comma_set = float(CC.hudControl.setSpeed)
-            min_car_set = CS.out.vEgo - JVE_CURVE_MAX_DROP
+            min_car_set = CS.out.vEgo - JVE_ACC_MAX_DROP
             # Never exceed comma's set speed (ignore unset/zero sentinel values).
             if 0.0 < comma_set < 65.0:
               if not self._is_metric:
-                # VCruiseHelper steps by 1.6 kph/mph (~0.6% under true mph); match displayed mph.
                 comma_set = round(comma_set * CV.MS_TO_MPH) * CV.MPH_TO_MS
               ceiling = comma_set
             else:
               ceiling = None
-            if self._curve_on and self._curve_target is not None:
-              curve_cap = max(self._curve_target, min_car_set)
-              ceiling = curve_cap if ceiling is None else min(ceiling, curve_cap)
+            # Cap ACC set speed based on current speed + driving personality offset.
+            personality_cap = JVE_ACC_PERSONALITY_CAP.get(self._personality)
+            if personality_cap is not None:
+              cap = CS.out.vEgo + personality_cap
+              ceiling = cap if ceiling is None else min(ceiling, cap)
             a_target, should_stop = self._long_plan_accel()
             down = None
             if ceiling is not None and car_set > ceiling + JVE_SPEED_TOL:
@@ -281,9 +283,9 @@ class CarController(CarControllerBase):
               down = False
             if down is not None:
               # Three frames is a tap (1 mph). A longer hold is the stock 5 mph step.
-              self._curve_burst = 2
-              self._curve_burst_down = down
-              self._curve_tap_frame = self.frame
+              self._acc_burst = 2
+              self._acc_burst_down = down
+              self._acc_tap_frame = self.frame
               self.last_button_frame = self.frame
               can_sends.append(chryslercan.create_cruise_buttons(
                 self.packer, CS.button_counter + 1, das_bus, decel=down, accel=not down))
