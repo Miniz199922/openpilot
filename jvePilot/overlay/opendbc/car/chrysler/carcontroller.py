@@ -194,16 +194,21 @@ class CarController(CarControllerBase):
       mean_accel = float(sum(accels) / len(accels))
       if self._long_sm.seen['longitudinalPlan']:
         lp = self._long_sm['longitudinalPlan']
-        should_stop = bool(lp.shouldStop)
+        if bool(lp.shouldStop):
+          self._target_smooth = 0.0
+          self.last_target = 0.0
+          return 0.0
+        if lp.longitudinalPlanSource == log.LongitudinalPlan.LongitudinalPlanSource.cruise:
+          self._target_smooth = None
+          return None
         a_target = float(lp.aTarget)
         accel = min(mean_accel, a_target) if (a_target < 0.0 or mean_accel < -0.2) else max(mean_accel, a_target)
       else:
-        should_stop = bool(model.action.shouldStop)
+        if bool(model.action.shouldStop):
+          self._target_smooth = 0.0
+          self.last_target = 0.0
+          return 0.0
         accel = mean_accel
-      if should_stop:
-        self._target_smooth = 0.0
-        self.last_target = 0.0
-        return 0.0
       extend_future = max(-JVE_MAX_FUTURE_DECEL, min(accel * 4.0, JVE_EXTEND_FUTURE_ACCEL))
       return self.acc_hysteresis(mean_speed + extend_future + CV.KPH_TO_MS / 2)
     except Exception:
@@ -307,6 +312,8 @@ class CarController(CarControllerBase):
             target = self._model_target_speed()
             if target is not None:
               target = max(target, min_car_set)
+            elif ceiling is not None:
+              self.last_target = ceiling
             if ceiling is not None:
               target = ceiling if target is None else min(target, ceiling)
             down = None
