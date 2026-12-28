@@ -63,6 +63,8 @@ JVE_ACC_PERSONALITY_CAP = {
   log.LongitudinalPersonality.standard: 8.0 * CV.MPH_TO_MS,
   log.LongitudinalPersonality.relaxed: 4.0 * CV.MPH_TO_MS,
 }
+JVE_EXTEND_FUTURE_ACCEL = 10 * CV.MPH_TO_MS
+JVE_MAX_FUTURE_DECEL = 6 * CV.MPH_TO_MS
 
 
 class CarController(CarControllerBase):
@@ -171,7 +173,7 @@ class CarController(CarControllerBase):
       pass
 
   def _model_target_speed(self):
-    """Target speed (m/s) from modelV2.velocity.x: max when accelerating, min otherwise."""
+    """Target speed (m/s) from mean modelV2.velocity.x projected with longitudinalPlan.aTarget."""
     try:
       if self._long_sm is None:
         self._long_sm = messaging.SubMaster(['longitudinalPlan', 'modelV2'])
@@ -188,9 +190,10 @@ class CarController(CarControllerBase):
       else:
         accel = float(model.action.desiredAcceleration)
         should_stop = bool(model.action.shouldStop)
-      if not should_stop and accel > 0:
-        return float(max(speeds))
-      return float(min(speeds))
+      if should_stop:
+        return 0.0
+      extend_future = max(-JVE_MAX_FUTURE_DECEL, min(accel * 4.0, JVE_EXTEND_FUTURE_ACCEL))
+      return float(sum(speeds) / len(speeds)) + extend_future + CV.KPH_TO_MS / 2
     except Exception:
       return None
 
