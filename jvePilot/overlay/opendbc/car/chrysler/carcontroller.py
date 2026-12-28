@@ -320,9 +320,7 @@ class CarController(CarControllerBase):
       self.params.STEER_DELTA_UP = self._steer_up
       self.params.STEER_DELTA_DOWN = self._steer_down
     if self.frame % self.params.STEER_STEP == 0:
-      # Older EPS (no higher min speed flag) faults if the bit ever turns off.
-      # Newer EPS is fine with it off. Only latch it for the older ones.
-      lkas_control_bit = lat or (self._older_eps and self.lkas_control_bit_prev)
+      lkas_control_bit = lat
       # Turn the bit off when not in drive so park and reverse do not fault.
       if CS.out.gearShifter not in _DRIVE_GEARS:
         lkas_control_bit = False
@@ -338,13 +336,16 @@ class CarController(CarControllerBase):
           self.next_lkas_control_change = 0
       if lkas_control_bit and self.frame < self.next_lkas_control_change:
         lkas_control_bit = False
-      self.lkas_control_bit_prev = lkas_control_bit
-
       apply_torque = 0
       if lat and lkas_control_bit:
         new_torque = int(round(CC.actuators.torque * self.params.STEER_MAX))
         apply_torque = apply_meas_steer_torque_limits(new_torque, self.apply_torque_last, CS.out.steeringTorqueEps, self.params)
       self.apply_torque_last = apply_torque
+      # Older EPS (no higher min speed flag) faults if the bit ever turns off.
+      # Newer EPS is fine with it off. Only latch it for the older ones.
+      if self._older_eps and not lkas_control_bit and self.lkas_control_bit_prev:
+        lkas_control_bit = True
+      self.lkas_control_bit_prev = lkas_control_bit
 
       lkas_msg = chryslercan.create_lkas_command(self.packer, self.CP, int(apply_torque), lkas_control_bit)
       # White Panda bits only when one is connected. A Pacifica faults without it.
