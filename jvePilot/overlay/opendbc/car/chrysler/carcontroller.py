@@ -296,7 +296,7 @@ class CarController(CarControllerBase):
             torque_req = False
             brake = None
           else:
-            brake = max(-1.5, a_target * 0.5)
+            brake = max(-2.5, a_target * 0.85)
             torque = None
             torque_req = False
           self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.9
