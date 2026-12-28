@@ -253,11 +253,13 @@ class CarController(CarControllerBase):
             a_target = min(a_target, 0.5)
             a_ego = float(CS.out.aEgo)
             error = a_target - a_ego
-            # Coast window from the beta. Within 2 mph, do not chase.
+            # Scale torque down as speed approaches the set speed.
             set_ms = float(CS.out.cruiseState.speed)
-            coast = abs(CS.out.vEgo - set_ms) < 2.5 if set_ms > 1.0 else False
+            speed_err = abs(CS.out.vEgo - set_ms) if set_ms > 1.0 else 10.0
+            # Full torque when more than 5 m/s under. Scales to zero at the target.
+            approach_scale = min(1.0, speed_err / 5.0)
             adj = getattr(self, "_torq_adj", 0.0)
-            if not coast:
+            if speed_err > 1.0:
               if error > 0.1:
                 adj = min(150.0, adj + error * 15.0)
               elif error < -0.1:
@@ -274,13 +276,8 @@ class CarController(CarControllerBase):
               p = 1
             scale = 1.2 if p == 0 else (0.75 if p == 2 else 1.0)
             t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-            if coast and -0.3 < a_target < 0.3:
-              torque = None
-              torque_req = False
-              brake = None
-              self._smooth_torque = 0.0
-            elif a_target > 0.1:
-              raw = min(t_max, (20.0 + adj) * scale * launch)
+            if a_target > 0.1:
+              raw = min(t_max, (20.0 + adj) * scale * launch * approach_scale)
               prev = getattr(self, "_smooth_torque", 0.0)
               torque = prev * 0.8 + raw * 0.2
               self._smooth_torque = torque
@@ -297,11 +294,12 @@ class CarController(CarControllerBase):
               torque_req = False
               self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.9
             else:
-              # Near zero. Coast.
-              torque = None
-              torque_req = False
+              # Near zero. Scale remaining torque down.
+              prev = getattr(self, "_smooth_torque", 0.0)
+              torque = prev * 0.95 * approach_scale if prev > 1.0 else None
+              torque_req = torque is not None
               brake = None
-              self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.95
+              self._smooth_torque = torque if torque else 0.0
           except Exception:
             torque = 30.0
             torque_req = True
