@@ -276,12 +276,14 @@ class CarController(CarControllerBase):
           torque_req = False
           self._smooth_torque = 0.0
         elif go_req or a_target > 0.05:
+          # Soft launch. Gear conversion would limit torque at low RPM.
+          launch = 0.25 if v_ego < 3.0 else (0.55 if v_ego < 6.0 else 1.0)
           # Smoothing from beta. Average target when not accelerating hard.
           if a_target > 0 and set_ms > v_ego + SLOW_WINDOW:
             a_smooth = (a_target + a_ego) / 2
           else:
             a_smooth = a_target
-          raw = min(t_max, max(0.0, (base_torque + adj) * approach_scale))
+          raw = min(t_max, max(0.0, (base_torque + adj) * approach_scale * launch))
           prev = getattr(self, "_smooth_torque", 0.0)
           torque = prev * 0.9 + raw * 0.1
           self._smooth_torque = torque
