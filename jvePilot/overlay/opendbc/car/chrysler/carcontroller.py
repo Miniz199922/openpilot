@@ -249,15 +249,15 @@ class CarController(CarControllerBase):
           # Follow the beta: control acceleration, not speed.
           # Compare the planner's desired accel to the actual and adjust torque.
           try:
-            # Cap at stock ACC levels. Stock pulls at 0.5 m/s2 even well under.
-            a_target = min(a_target, 0.5)
+            # Cap at a reasonable pull. Stock is gentle but we need more to catch up.
+            a_target = min(a_target, 1.0)
             a_ego = float(CS.out.aEgo)
             error = a_target - a_ego
             # Scale torque down as speed approaches the set speed.
             set_ms = float(CS.out.cruiseState.speed)
             speed_err = abs(CS.out.vEgo - set_ms) if set_ms > 1.0 else 10.0
-            # Full torque when more than 5 m/s under. Scales to zero at the target.
-            approach_scale = min(1.0, speed_err / 5.0)
+            # Full torque when more than 2 m/s under. Scales to zero at the target.
+            approach_scale = min(1.0, speed_err / 2.0)
             adj = getattr(self, "_torq_adj", 0.0)
             if speed_err > 1.0:
               if error > 0.1:
