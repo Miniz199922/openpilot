@@ -249,60 +249,59 @@ class CarController(CarControllerBase):
           torque_req = False
         else:
           brake = None
-          # Physics-based torque from the beta. Calculate force needed, convert to torque.
+          # Beta physics torque. Mass times accel plus drag, then adjust.
           try:
             a_target = float(CC.actuators.accel) if CC.longActive else 0.0
             a_ego = float(CS.out.aEgo)
             v_ego = float(CS.out.vEgo)
             set_ms = float(CS.out.cruiseState.speed)
-            # Mass and drag. Approximate from beta constants.
+            # Beta constants.
+            COAST_WINDOW = 0.894  # 2 mph
+            TORQ_ADJUST_THRESHOLD = 0.3
             mass = 2500.0
-            drag = 0.5 * 1.2 * 1.225 * (v_ego ** 2)
+            CdA = 1.208
+            drag = 0.5 * CdA * 1.225 * (v_ego ** 2)
             force = (mass * a_target) + drag
-            # Convert force to torque. Simple wheel radius approximation.
-            base_torque = force * 0.35
-            # Adjust for under/over acceleration.
+            base_torque = force * 0.4
+            # Zero-cruise scale. Fade torque as speed approaches set.
+            speed_err = abs(v_ego - set_ms) if set_ms > 1.0 else 10.0
+            approach_scale = min(1.0, speed_err / 2.2)
+            # Torq adjust from beta. Build when under-accelerating.
             error = a_target - a_ego
             adj = getattr(self, "_torq_adj", 0.0)
-            if error > 0.15:
-              adj = min(80.0, adj + error * 8.0)
+            if error > TORQ_ADJUST_THRESHOLD:
+              adj = min(100.0, adj + error * 10.0)
             elif error < -0.1:
-              adj = max(0.0, adj - abs(error) * 6.0)
+              adj = max(0.0, adj - abs(error) * 8.0)
             else:
-              adj = max(0.0, adj - 1.0)
+              adj = max(0.0, adj - 0.5)
             self._torq_adj = adj
-            # Soft from a stop.
-            launch = 0.5 if v_ego < 3.0 else 1.0
+            launch = 0.45 if v_ego < 2.2 else 1.0
             try:
               from openpilot.common.params import Params
               p = int(Params().get("LongitudinalPersonality") or 1)
             except Exception:
               p = 1
-            scale = 1.15 if p == 0 else (0.8 if p == 2 else 1.0)
+            scale = 1.1 if p == 0 else (0.85 if p == 2 else 1.0)
             t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-            if a_target > 0.05:
-              raw = min(t_max, max(0.0, (base_torque + adj) * scale * launch))
+            if a_target > 0.08:
+              raw = min(t_max, max(0.0, (base_torque + adj) * scale * launch * approach_scale))
               prev = getattr(self, "_smooth_torque", 0.0)
-              torque = prev * 0.85 + raw * 0.15
+              torque = prev * 0.88 + raw * 0.12
               self._smooth_torque = torque
               torque_req = True
               brake = None
-            elif a_target < -0.25:
-              brake = max(-1.5, a_target * 0.6)
+            elif a_target < -0.2:
+              brake = max(-1.5, a_target * 0.55)
               torque = None
               torque_req = False
-              self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.9
+              self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.92
             else:
-              # Near zero. Let torque bleed off.
               prev = getattr(self, "_smooth_torque", 0.0)
-              torque = prev * 0.92 if prev > 5.0 else None
+              torque = prev * 0.94 * approach_scale if prev > 3.0 else None
               torque_req = torque is not None
               brake = None
               self._smooth_torque = torque if torque else 0.0
-          except Exception:
-            torque = 30.0
-            torque_req = True
-            brake = None
           except Exception:
             torque = 30.0
             torque_req = True
