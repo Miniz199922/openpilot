@@ -173,7 +173,7 @@ class CarController(CarControllerBase):
       pass
 
   def _model_target_speed(self):
-    """Target speed (m/s) from mean modelV2.velocity.x projected with longitudinalPlan.aTarget."""
+    """Target speed (m/s) from mean modelV2.velocity.x projected with mean modelV2.acceleration.x."""
     try:
       if self._long_sm is None:
         self._long_sm = messaging.SubMaster(['longitudinalPlan', 'modelV2'])
@@ -182,17 +182,14 @@ class CarController(CarControllerBase):
         return None
       model = self._long_sm['modelV2']
       speeds = model.velocity.x
-      if not len(speeds):
+      accels = model.acceleration.x
+      if not len(speeds) or not len(accels):
         return None
-      if self._long_sm.seen['longitudinalPlan']:
-        accel = float(self._long_sm['longitudinalPlan'].aTarget)
-        should_stop = bool(self._long_sm['longitudinalPlan'].shouldStop)
-      else:
-        accel = float(model.action.desiredAcceleration)
-        should_stop = bool(model.action.shouldStop)
+      should_stop = bool(self._long_sm['longitudinalPlan'].shouldStop) if self._long_sm.seen['longitudinalPlan'] else bool(model.action.shouldStop)
       if should_stop:
         return 0.0
-      extend_future = max(-JVE_MAX_FUTURE_DECEL, min(accel * 4.0, JVE_EXTEND_FUTURE_ACCEL))
+      mean_accel = sum(accels) / len(accels)
+      extend_future = max(-JVE_MAX_FUTURE_DECEL, min(mean_accel * 4.0, JVE_EXTEND_FUTURE_ACCEL))
       return float(sum(speeds) / len(speeds)) + extend_future + CV.KPH_TO_MS / 2
     except Exception:
       return None
