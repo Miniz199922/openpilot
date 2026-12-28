@@ -225,89 +225,89 @@ class CarController(CarControllerBase):
     # without a set speed. Pacifica only. The Jeep faults if we force it.
     wp_active = lat or (not self._lkas_disabled and self._under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
-    # Comma long: planner owns the speed. Send brake or engine torque on DAS_3
-    # so the Jeep both slows for a stop and accelerates when the planner wants to go.
-    # Also keep ACC_ACTIVE set so the panda does not drop controlsAllowed.
+    # Comma long: planner owns the speed. Beta physics torque with gear conversion.
     if self._long_on and getattr(CS, "das_3", None) and getattr(CS, "long_enabled", False):
       try:
         a_target = float(CC.actuators.accel) if CC.longActive else 0.0
         stopping = CC.actuators.longControlState == 2 if CC.longActive else False
-        # Jeep still shows ~0.1 mph when stopped. Treat that as stopped so the brake holds.
-        # Require a clear go request before releasing, so it does not creep at a stop sign.
         stopped = CS.out.standstill or CS.out.vEgo < 0.5
         stop_req = stopping or (stopped and a_target < 0.5)
         go_req = stopped and not stop_req
-
-        if stop_req or a_target < -0.25:
-          brake = a_target if CC.longActive else -0.5
-          if stopped:
-            brake = min(-2.0, brake)
-            # Fidget from the beta. Tiny change keeps the actuator from locking.
-            if self.frame % 100 < 50:
-              brake += 0.01
+        v_ego = float(CS.out.vEgo)
+        a_ego = float(CS.out.aEgo)
+        set_ms = float(CS.out.cruiseState.speed)
+        # Beta constants.
+        COAST_WINDOW = 0.894
+        SLOW_WINDOW = 8.94
+        TORQ_ADJUST_THRESHOLD = 0.3
+        TORQ_RELEASE_CHANGE = 0.35
+        mass = 2500.0
+        CdA = 1.208
+        drag = 0.5 * CdA * 1.225 * (v_ego ** 2)
+        # Boost at low speed when under-accelerating.
+        boost = 0.0
+        if v_ego < SLOW_WINDOW and a_target > 0:
+          speed_limiter = (SLOW_WINDOW - v_ego) / SLOW_WINDOW
+          accel_limiter = max(0, (a_target - a_ego) / TORQ_ADJUST_THRESHOLD)
+          boost = 1.5 * min(speed_limiter, accel_limiter)
+        a_target = min(a_target + boost, 1.5)
+        # Zero-cruise scale.
+        speed_err = abs(v_ego - set_ms) if set_ms > 1.0 else 10.0
+        approach_scale = min(1.0, speed_err / 2.2)
+        # Torq adjust from beta.
+        adj = getattr(self, "_torq_adj", 0.0)
+        error = a_target - a_ego
+        if error > TORQ_ADJUST_THRESHOLD:
+          adj = min(120.0, adj + error * 12.0)
+        elif a_ego > a_target:
+          adj = max(0.0, adj - (a_ego - a_target))
+        else:
+          adj = max(0.0, adj - 0.5)
+        self._torq_adj = adj
+        # Force to torque. Approximate gear conversion.
+        force = (mass * a_target) + drag
+        base_torque = force * 0.42
+        t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
+        if stop_req:
+          brake = min(-2.0, a_target) if stopped else a_target
+          if stopped and self.frame % 100 < 50:
+            brake += 0.01
           torque = None
           torque_req = False
-        else:
+          self._smooth_torque = 0.0
+        elif go_req or a_target > 0.05:
+          # Smoothing from beta. Average target when not accelerating hard.
+          if a_target > 0 and set_ms > v_ego + SLOW_WINDOW:
+            a_smooth = (a_target + a_ego) / 2
+          else:
+            a_smooth = a_target
+          raw = min(t_max, max(0.0, (base_torque + adj) * approach_scale))
+          prev = getattr(self, "_smooth_torque", 0.0)
+          torque = prev * 0.9 + raw * 0.1
+          self._smooth_torque = torque
+          torque_req = True
           brake = None
-          # Beta physics torque. Mass times accel plus drag, then adjust.
-          try:
-            a_target = float(CC.actuators.accel) if CC.longActive else 0.0
-            a_ego = float(CS.out.aEgo)
-            v_ego = float(CS.out.vEgo)
-            set_ms = float(CS.out.cruiseState.speed)
-            # Beta constants.
-            COAST_WINDOW = 0.894  # 2 mph
-            TORQ_ADJUST_THRESHOLD = 0.3
-            mass = 2500.0
-            CdA = 1.208
-            drag = 0.5 * CdA * 1.225 * (v_ego ** 2)
-            force = (mass * a_target) + drag
-            base_torque = force * 0.4
-            # Zero-cruise scale. Fade torque as speed approaches set.
-            speed_err = abs(v_ego - set_ms) if set_ms > 1.0 else 10.0
-            approach_scale = min(1.0, speed_err / 2.2)
-            # Torq adjust from beta. Build when under-accelerating.
-            error = a_target - a_ego
-            adj = getattr(self, "_torq_adj", 0.0)
-            if error > TORQ_ADJUST_THRESHOLD:
-              adj = min(100.0, adj + error * 10.0)
-            elif error < -0.1:
-              adj = max(0.0, adj - abs(error) * 8.0)
-            else:
-              adj = max(0.0, adj - 0.5)
-            self._torq_adj = adj
-            launch = 0.2 if v_ego < 3.0 else (0.5 if v_ego < 6.0 else 1.0)
-            try:
-              from openpilot.common.params import Params
-              p = int(Params().get("LongitudinalPersonality") or 1)
-            except Exception:
-              p = 1
-            scale = 1.1 if p == 0 else (0.85 if p == 2 else 1.0)
-            t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-            if a_target > 0.08:
-              raw = min(t_max, max(0.0, (base_torque + adj) * scale * launch * approach_scale))
-              prev = getattr(self, "_smooth_torque", 0.0)
-              torque = prev * 0.88 + raw * 0.12
-              self._smooth_torque = torque
-              torque_req = True
-              brake = None
-            elif a_target < -0.2:
-              brake = max(-1.5, a_target * 0.55)
-              torque = None
-              torque_req = False
-              self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.92
-            else:
-              prev = getattr(self, "_smooth_torque", 0.0)
-              torque = prev * 0.94 * approach_scale if prev > 3.0 else None
-              torque_req = torque is not None
-              brake = None
-              self._smooth_torque = torque if torque else 0.0
-          except Exception:
-            torque = 30.0
-            torque_req = True
+        elif a_target < -0.15:
+          # Engine brake for small slowdowns near target.
+          if abs(v_ego - set_ms) < COAST_WINDOW and v_ego > 2.2:
+            torque = None
+            torque_req = False
             brake = None
-
-        # Rate limit so we do not flood the bus. Stock sends slower than 100 Hz.
+          else:
+            brake = max(-1.5, a_target * 0.5)
+            torque = None
+            torque_req = False
+          self._smooth_torque = getattr(self, "_smooth_torque", 0.0) * 0.9
+        else:
+          prev = getattr(self, "_smooth_torque", 0.0)
+          if prev > 2.0:
+            torque = prev - TORQ_RELEASE_CHANGE
+            torque_req = True
+          else:
+            torque = None
+            torque_req = False
+          brake = None
+          self._smooth_torque = torque if torque else 0.0
         if self.frame % 2 == 0:
           can_sends.append(chryslercan.das_3_command(
             self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
