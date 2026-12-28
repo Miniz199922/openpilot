@@ -289,8 +289,8 @@ class CarController(CarControllerBase):
               elif target > car_set + JVE_SPEED_TOL:
                 down = False
             if down is not None:
-              # Three frames is a tap (1 mph). A longer hold is the stock 5 mph step.
-              self._acc_burst = 2
+              # Six 50 Hz frames (~120 ms) is a 1 mph tap. A longer hold is the stock 5 mph step.
+              self._acc_burst = 5
               self._acc_burst_down = down
               self._acc_tap_frame = self.frame
               can_sends.append(chryslercan.create_cruise_buttons(
