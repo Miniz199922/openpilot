@@ -269,8 +269,8 @@ class CarController(CarControllerBase):
         try:
           gear = max(1, int(getattr(CS, "transmission_gear", 1)))
           rpm = float(getattr(CS, "gasRpm", 800))
-          # Approximate final drive. Jeep is around 3.2 to 3.7.
-          final_drive = 3.5
+          # Approximate final drive. Use car params if available, else Jeep default.
+          final_drive = float(getattr(self.CP, "axleRatio", 3.5)) or 3.5
           axle_rpm = rpm / final_drive if rpm > 100 else 200
           base_torque = (force * v_ego) / axle_rpm if axle_rpm > 0 else force * 0.4
         except Exception:
