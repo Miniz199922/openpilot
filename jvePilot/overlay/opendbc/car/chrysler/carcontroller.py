@@ -104,6 +104,7 @@ class CarController(CarControllerBase):
     self._param_checks = 0
     self._is_metric = False
     self._personality = log.LongitudinalPersonality.standard
+    self.last_target = 0.0
     self._acc_tap_frame = -1000
     self._prev_up = False
     self._prev_down = False
@@ -188,11 +189,20 @@ class CarController(CarControllerBase):
       should_stop = bool(self._long_sm['longitudinalPlan'].shouldStop) if self._long_sm.seen['longitudinalPlan'] else bool(model.action.shouldStop)
       if should_stop:
         return 0.0
-      mean_accel = sum(accels) / len(accels)
+      mean_speed = float(sum(speeds) / len(speeds))
+      mean_accel = float(sum(accels) / len(accels))
       extend_future = max(-JVE_MAX_FUTURE_DECEL, min(mean_accel * 4.0, JVE_EXTEND_FUTURE_ACCEL))
-      return float(sum(speeds) / len(speeds)) + extend_future + CV.KPH_TO_MS / 2
+      return self.acc_hysteresis(mean_speed + extend_future + CV.KPH_TO_MS / 2)
     except Exception:
       return None
+
+  def acc_hysteresis(self, new_target):
+    if new_target > self.last_target:
+      self.last_target = new_target
+    elif new_target < self.last_target - 0.75 * CV.MPH_TO_MS:
+      self.last_target = new_target
+
+    return self.last_target
 
   def _track_set_buttons(self, CS):
     """Remember a finger on the set buttons so ACC speed tracking does not fight it."""
