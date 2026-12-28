@@ -186,8 +186,8 @@ class CarController(CarControllerBase):
       if not self._long_sm.seen['modelV2']:
         return None
       model = self._long_sm['modelV2']
-      speeds = model.velocity.x[:JVE_MODEL_HORIZON_N]
-      accels = model.acceleration.x[:JVE_MODEL_HORIZON_N]
+      speeds = list(model.velocity.x)[:JVE_MODEL_HORIZON_N]
+      accels = list(model.acceleration.x)[:JVE_MODEL_HORIZON_N]
       if not len(speeds) or not len(accels):
         return None
       mean_speed = float(sum(speeds) / len(speeds))
