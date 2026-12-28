@@ -73,7 +73,7 @@ class CarController(CarControllerBase):
     self.hud_count = 0
     self.next_lkas_control_change = 0
     self.lkas_control_bit_prev = False
-    self.last_button_frame = 0
+    self.last_button_counter = -1
     self._acc_on_start = True
     self._lkas_disabled = False
     self._params = Params()
@@ -230,24 +230,23 @@ class CarController(CarControllerBase):
     wp_active = lat or (not self._lkas_disabled and self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
     # cruise buttons. Not gated on calibration, so ACC still comes on at start.
-    if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
+    if CS.button_counter != self.last_button_counter:
+      self.last_button_counter = CS.button_counter
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0
 
       if self._lkas_disabled and (CS.out.cruiseState.available or CS.out.cruiseState.enabled):
-        self.last_button_frame = self.frame
+        self._acc_burst = 0
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
 
       elif CC.cruiseControl.cancel:
-        self.last_button_frame = self.frame
+        self._acc_burst = 0
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
 
       elif (not self._lkas_disabled and CC.cruiseControl.resume
             and (CS.out.standstill or getattr(CS, "brake_hold", False) or getattr(CS, "_hold_release", False))):
-        self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, resume=True))
 
       elif self.auto_enable_acc and not self._lkas_disabled and self.frame < self._acc_on_until and not CS.out.cruiseState.available:
-        self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
       elif CS.out.cruiseState.available:
         self.auto_enable_acc = False
@@ -258,7 +257,6 @@ class CarController(CarControllerBase):
           tap_ready = (self.frame - self._acc_tap_frame) * DT_CTRL >= JVE_ACC_TAP_GAP
           if burst > 0:
             self._acc_burst = burst - 1
-            self.last_button_frame = self.frame
             can_sends.append(chryslercan.create_cruise_buttons(
               self.packer, CS.button_counter + 1, das_bus,
               decel=self._acc_burst_down, accel=not self._acc_burst_down))
@@ -295,7 +293,6 @@ class CarController(CarControllerBase):
               self._acc_burst = 2
               self._acc_burst_down = down
               self._acc_tap_frame = self.frame
-              self.last_button_frame = self.frame
               can_sends.append(chryslercan.create_cruise_buttons(
                 self.packer, CS.button_counter + 1, das_bus, decel=down, accel=not down))
         except Exception:
