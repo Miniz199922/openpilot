@@ -1,5 +1,6 @@
 from opendbc.can import CANPacker
 from opendbc.car import Bus, DT_CTRL, structs
+from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.lateral import apply_meas_steer_torque_limits
 from opendbc.car.chrysler import chryslercan
 from opendbc.car.chrysler.values import CAR, RAM_CARS, CarControllerParams, ChryslerFlags
@@ -56,7 +57,8 @@ JVE_BIT_DELAY = 70
 JVE_CURVE_MIN_SPEED = 5.0
 JVE_CURVE_MAX_DROP = 8.9   # m/s, 20 mph under current speed
 JVE_CURVE_TAP_GAP = 0.6    # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
-JVE_ACCEL_ACCEL_THRESH = 0.15  # m/s^2, planner accel above this taps ACCEL toward comma set speed
+JVE_SPEED_TOL = 0.22       # m/s, half of 1 mph (0.447 m/s) so ACC reaches exact set speed without hunting
+JVE_ACCEL_ACCEL_THRESH = 0.05  # m/s^2, planner accel above this taps ACCEL toward comma set speed
 JVE_ACCEL_DECEL_THRESH = 0.25  # m/s^2, planner decel below -this taps DECEL
 
 
@@ -97,6 +99,7 @@ class CarController(CarControllerBase):
     self._curve_on = False
     self._curve_checks = 0
     self._curve_target = None
+    self._is_metric = False
     self._curve_tap_frame = -1000
     self._prev_up = False
     self._prev_down = False
@@ -161,6 +164,7 @@ class CarController(CarControllerBase):
       if self._curve_checks % 20 != 1 and self._curve_target is not None:
         return
       self._curve_on = self._params.get_bool("CurveSlow")
+      self._is_metric = self._params.get_bool("IsMetric")
       raw = self._params.get("CurveTarget")
       self._curve_target = float(raw) if raw not in (None, b"", "") else None
     except Exception:
@@ -254,20 +258,26 @@ class CarController(CarControllerBase):
             comma_set = float(CC.hudControl.setSpeed)
             min_car_set = CS.out.vEgo - JVE_CURVE_MAX_DROP
             # Never exceed comma's set speed (ignore unset/zero sentinel values).
-            ceiling = comma_set if 0.0 < comma_set < 65.0 else None
+            if 0.0 < comma_set < 65.0:
+              if not self._is_metric:
+                # VCruiseHelper steps by 1.6 kph/mph (~0.6% under true mph); match displayed mph.
+                comma_set = round(comma_set * CV.MS_TO_MPH) * CV.MPH_TO_MS
+              ceiling = comma_set
+            else:
+              ceiling = None
             if self._curve_on and self._curve_target is not None:
               curve_cap = max(self._curve_target, min_car_set)
               ceiling = curve_cap if ceiling is None else min(ceiling, curve_cap)
             a_target, should_stop = self._long_plan_accel()
             down = None
-            if ceiling is not None and car_set > ceiling + 0.4:
+            if ceiling is not None and car_set > ceiling + JVE_SPEED_TOL:
               down = True
             elif a_target is not None:
-              if (should_stop or a_target < -JVE_ACCEL_DECEL_THRESH) and car_set > min_car_set + 0.4:
+              if (should_stop or a_target < -JVE_ACCEL_DECEL_THRESH) and car_set > min_car_set + JVE_SPEED_TOL:
                 down = True
-              elif not should_stop and a_target > JVE_ACCEL_ACCEL_THRESH and (ceiling is None or car_set < ceiling - 0.4):
+              elif not should_stop and a_target > JVE_ACCEL_ACCEL_THRESH and (ceiling is None or car_set < ceiling - JVE_SPEED_TOL):
                 down = False
-            elif ceiling is not None and car_set < ceiling - 0.4:
+            elif ceiling is not None and car_set < ceiling - JVE_SPEED_TOL:
               down = False
             if down is not None:
               # Three frames is a tap (1 mph). A longer hold is the stock 5 mph step.
