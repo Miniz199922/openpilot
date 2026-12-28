@@ -276,7 +276,7 @@ class CarController(CarControllerBase):
             else:
               adj = max(0.0, adj - 0.5)
             self._torq_adj = adj
-            launch = 0.45 if v_ego < 2.2 else 1.0
+            launch = 0.2 if v_ego < 3.0 else (0.5 if v_ego < 6.0 else 1.0)
             try:
               from openpilot.common.params import Params
               p = int(Params().get("LongitudinalPersonality") or 1)
