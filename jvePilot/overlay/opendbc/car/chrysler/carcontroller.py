@@ -264,9 +264,17 @@ class CarController(CarControllerBase):
         else:
           adj = max(0.0, adj - 0.5)
         self._torq_adj = adj
-        # Force to torque. Approximate gear conversion.
+        # Force to torque using gear ratio from beta.
         force = (mass * a_target) + drag
-        base_torque = force * 0.42
+        try:
+          gear = max(1, int(getattr(CS, "transmission_gear", 1)))
+          rpm = float(getattr(CS, "gasRpm", 800))
+          # Approximate final drive. Jeep is around 3.2 to 3.7.
+          final_drive = 3.5
+          axle_rpm = rpm / final_drive if rpm > 100 else 200
+          base_torque = (force * v_ego) / axle_rpm if axle_rpm > 0 else force * 0.4
+        except Exception:
+          base_torque = force * 0.4
         t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
         if stop_req:
           brake = min(-2.0, a_target) if stopped else a_target
