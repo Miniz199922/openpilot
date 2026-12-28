@@ -260,7 +260,7 @@ class CarController(CarControllerBase):
             set_ms = float(CS.out.cruiseState.speed)
             speed_err = abs(CS.out.vEgo - set_ms) if set_ms > 1.0 else 10.0
             # Full torque when more than 2 m/s under. Scales to zero at the target.
-            approach_scale = min(1.0, speed_err / 2.0)
+            approach_scale = min(1.0, speed_err / 5.0)
             adj = getattr(self, "_torq_adj", 0.0)
             if speed_err > 1.0:
               if error > 0.1:
