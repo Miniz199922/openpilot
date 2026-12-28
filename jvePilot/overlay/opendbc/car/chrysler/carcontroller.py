@@ -58,8 +58,6 @@ JVE_ACC_MIN_SPEED = 5.0
 JVE_ACC_MAX_DROP = 8.9     # m/s, 20 mph under current speed
 JVE_ACC_TAP_GAP = 0.6      # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
 JVE_SPEED_TOL = 0.22       # m/s, half of 1 mph (0.447 m/s) so ACC reaches exact set speed without hunting
-JVE_ACCEL_ACCEL_THRESH = 0.05  # m/s^2, planner accel above this taps ACCEL toward comma set speed
-JVE_ACCEL_DECEL_THRESH = 0.25  # m/s^2, planner decel below -this taps DECEL
 JVE_ACC_PERSONALITY_CAP = {
   log.LongitudinalPersonality.aggressive: 16.0 * CV.MPH_TO_MS,
   log.LongitudinalPersonality.standard: 8.0 * CV.MPH_TO_MS,
@@ -172,18 +170,29 @@ class CarController(CarControllerBase):
     except Exception:
       pass
 
-  def _long_plan_accel(self):
-    """Return (aTarget, shouldStop) from longitudinalPlan, or (None, False) if unseen."""
+  def _model_target_speed(self):
+    """Target speed (m/s) from modelV2.velocity.x: max when accelerating, min otherwise."""
     try:
       if self._long_sm is None:
-        self._long_sm = messaging.SubMaster(['longitudinalPlan'])
+        self._long_sm = messaging.SubMaster(['longitudinalPlan', 'modelV2'])
       self._long_sm.update(0)
-      if not self._long_sm.seen['longitudinalPlan']:
-        return None, False
-      lp = self._long_sm['longitudinalPlan']
-      return float(lp.aTarget), bool(lp.shouldStop)
+      if not self._long_sm.seen['modelV2']:
+        return None
+      model = self._long_sm['modelV2']
+      speeds = model.velocity.x
+      if not len(speeds):
+        return None
+      if self._long_sm.seen['longitudinalPlan']:
+        accel = float(self._long_sm['longitudinalPlan'].aTarget)
+        should_stop = bool(self._long_sm['longitudinalPlan'].shouldStop)
+      else:
+        accel = float(model.action.desiredAcceleration)
+        should_stop = bool(model.action.shouldStop)
+      if not should_stop and accel > 0:
+        return float(max(speeds))
+      return float(min(speeds))
     except Exception:
-      return None, False
+      return None
 
   def _track_set_buttons(self, CS):
     """Remember a finger on the set buttons so ACC speed tracking does not fight it."""
@@ -270,17 +279,17 @@ class CarController(CarControllerBase):
             if personality_cap is not None:
               cap = CS.out.vEgo + personality_cap
               ceiling = cap if ceiling is None else min(ceiling, cap)
-            a_target, should_stop = self._long_plan_accel()
+            target = self._model_target_speed()
+            if target is not None:
+              target = max(target, min_car_set)
+            if ceiling is not None:
+              target = ceiling if target is None else min(target, ceiling)
             down = None
-            if ceiling is not None and car_set > ceiling + JVE_SPEED_TOL:
-              down = True
-            elif a_target is not None:
-              if (should_stop or a_target < -JVE_ACCEL_DECEL_THRESH) and car_set > min_car_set + JVE_SPEED_TOL:
+            if target is not None:
+              if target < car_set - JVE_SPEED_TOL:
                 down = True
-              elif not should_stop and a_target > JVE_ACCEL_ACCEL_THRESH and (ceiling is None or car_set < ceiling - JVE_SPEED_TOL):
+              elif target > car_set + JVE_SPEED_TOL:
                 down = False
-            elif ceiling is not None and car_set < ceiling - JVE_SPEED_TOL:
-              down = False
             if down is not None:
               # Three frames is a tap (1 mph). A longer hold is the stock 5 mph step.
               self._acc_burst = 2
