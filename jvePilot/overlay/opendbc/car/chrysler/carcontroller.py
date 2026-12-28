@@ -56,8 +56,11 @@ JVE_ACC_ON_FRAMES = 500
 JVE_BIT_DELAY = 70
 JVE_ACC_MIN_SPEED = 5.0
 JVE_ACC_MAX_DROP = 8.9     # m/s, 20 mph under current speed
-JVE_ACC_TAP_GAP = 0.6      # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
+JVE_ACC_TAP_GAP = 0.6      # s, normal 1 mph tap interval (~1.67 mph/s)
+JVE_ACC_FAST_DECEL_GAP = 0.3  # s, faster 1 mph tap interval when braking > 3 mph over target (~3.3 mph/s)
+JVE_ACC_FAST_DECEL_ERR = 3.0 * CV.MPH_TO_MS
 JVE_SPEED_TOL = 0.22       # m/s, half of 1 mph (0.447 m/s) so ACC reaches exact set speed without hunting
+JVE_MODEL_HORIZON_N = 17   # first 17 points of ModelConstants.T_IDXS (0..2.5 s)
 JVE_ACC_PERSONALITY_CAP = {
   log.LongitudinalPersonality.aggressive: 16.0 * CV.MPH_TO_MS,
   log.LongitudinalPersonality.standard: 8.0 * CV.MPH_TO_MS,
@@ -105,6 +108,7 @@ class CarController(CarControllerBase):
     self._is_metric = False
     self._personality = log.LongitudinalPersonality.standard
     self.last_target = 0.0
+    self._target_smooth = None
     self._acc_tap_frame = -1000
     self._prev_up = False
     self._prev_down = False
@@ -174,7 +178,7 @@ class CarController(CarControllerBase):
       pass
 
   def _model_target_speed(self):
-    """Target speed (m/s) from mean modelV2.velocity.x projected with mean modelV2.acceleration.x."""
+    """Target speed (m/s) from near-term modelV2 (0..2.5 s) blended with longitudinalPlan.aTarget."""
     try:
       if self._long_sm is None:
         self._long_sm = messaging.SubMaster(['longitudinalPlan', 'modelV2'])
@@ -182,25 +186,39 @@ class CarController(CarControllerBase):
       if not self._long_sm.seen['modelV2']:
         return None
       model = self._long_sm['modelV2']
-      speeds = model.velocity.x
-      accels = model.acceleration.x
+      speeds = model.velocity.x[:JVE_MODEL_HORIZON_N]
+      accels = model.acceleration.x[:JVE_MODEL_HORIZON_N]
       if not len(speeds) or not len(accels):
         return None
-      should_stop = bool(self._long_sm['longitudinalPlan'].shouldStop) if self._long_sm.seen['longitudinalPlan'] else bool(model.action.shouldStop)
-      if should_stop:
-        return 0.0
       mean_speed = float(sum(speeds) / len(speeds))
       mean_accel = float(sum(accels) / len(accels))
-      extend_future = max(-JVE_MAX_FUTURE_DECEL, min(mean_accel * 4.0, JVE_EXTEND_FUTURE_ACCEL))
+      if self._long_sm.seen['longitudinalPlan']:
+        lp = self._long_sm['longitudinalPlan']
+        should_stop = bool(lp.shouldStop)
+        a_target = float(lp.aTarget)
+        accel = min(mean_accel, a_target) if (a_target < 0.0 or mean_accel < -0.2) else max(mean_accel, a_target)
+      else:
+        should_stop = bool(model.action.shouldStop)
+        accel = mean_accel
+      if should_stop:
+        self._target_smooth = 0.0
+        self.last_target = 0.0
+        return 0.0
+      extend_future = max(-JVE_MAX_FUTURE_DECEL, min(accel * 4.0, JVE_EXTEND_FUTURE_ACCEL))
       return self.acc_hysteresis(mean_speed + extend_future + CV.KPH_TO_MS / 2)
     except Exception:
       return None
 
   def acc_hysteresis(self, new_target):
-    if new_target > self.last_target:
-      self.last_target = new_target
-    elif new_target < self.last_target - 0.75 * CV.MPH_TO_MS:
-      self.last_target = new_target
+    if self._target_smooth is None:
+      self._target_smooth = new_target
+    else:
+      self._target_smooth = 0.2 * new_target + 0.8 * self._target_smooth
+    smoothed = self._target_smooth
+    if smoothed > self.last_target + 0.25 * CV.MPH_TO_MS:
+      self.last_target = smoothed
+    elif smoothed < self.last_target - 0.75 * CV.MPH_TO_MS:
+      self.last_target = smoothed
 
     return self.last_target
 
@@ -264,13 +282,12 @@ class CarController(CarControllerBase):
           self.read_target_params()
           user_busy = self._prev_up or self._prev_down or bool(getattr(CS, "acc_resume", False))
           burst = getattr(self, "_acc_burst", 0)
-          tap_ready = (self.frame - self._acc_tap_frame) * DT_CTRL >= JVE_ACC_TAP_GAP
           if burst > 0:
             self._acc_burst = burst - 1
             can_sends.append(chryslercan.create_cruise_buttons(
               self.packer, CS.button_counter + 1, das_bus,
               decel=self._acc_burst_down, accel=not self._acc_burst_down))
-          elif (not user_busy and tap_ready and CC.enabled
+          elif (not user_busy and CC.enabled
                 and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_ACC_MIN_SPEED):
             car_set = float(CS.out.cruiseState.speed)
             comma_set = float(CC.hudControl.setSpeed)
@@ -298,13 +315,19 @@ class CarController(CarControllerBase):
                 down = True
               elif target > car_set + JVE_SPEED_TOL:
                 down = False
-            if down is not None:
+            elapsed = (self.frame - self._acc_tap_frame) * DT_CTRL
+            fast_decel = down is True and target is not None and (car_set - target) > JVE_ACC_FAST_DECEL_ERR
+            tap_gap = JVE_ACC_FAST_DECEL_GAP if fast_decel else JVE_ACC_TAP_GAP
+            if down is not None and elapsed >= tap_gap:
               # Six 50 Hz frames (~120 ms) is a 1 mph tap. A longer hold is the stock 5 mph step.
               self._acc_burst = 5
               self._acc_burst_down = down
               self._acc_tap_frame = self.frame
               can_sends.append(chryslercan.create_cruise_buttons(
                 self.packer, CS.button_counter + 1, das_bus, decel=down, accel=not down))
+          else:
+            self.last_target = float(CS.out.cruiseState.speed)
+            self._target_smooth = None
         except Exception:
           pass
 
