@@ -31,7 +31,7 @@ DESCRIPTIONS = {
     "<b>WARNING: openpilot longitudinal control is in alpha for this car and may disable Automatic Emergency Braking (AEB).</b><br><br>" +
     "On this car, openpilot defaults to the car's built-in ACC instead of openpilot's longitudinal control. " +
     "Enable this to switch to openpilot longitudinal control. " +
-    "Only available in park. Changing this setting will restart openpilot if the car is powered on."
+    "Only available when the truck is off or in park. Changing this setting will restart openpilot if the car is powered on."
   ),
 }
 
@@ -323,6 +323,9 @@ class DeveloperLayout(Widget):
     self._long_maneuver_toggle.action_item.set_state(False)
 
   def _in_park(self) -> bool:
+    # Truck off: allow the toggle. Truck on: only in park.
+    if not ui_state.started:
+      return True
     try:
       gear = ui_state.sm["carState"].gearShifter
       raw = getattr(gear, "raw", gear)
@@ -330,7 +333,7 @@ class DeveloperLayout(Widget):
         return True
       return str(gear).rsplit(".", 1)[-1].lower() == "park"
     except Exception:
-      return False
+      return True
 
   def _on_alpha_long_enabled(self, state: bool):
     if state and not self._in_park():
