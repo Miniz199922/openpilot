@@ -66,6 +66,9 @@ class CarInterface(CarInterfaceBase):
     # Chrysler. Beta stayed on torque unless jvePilot.settings.steer.pid was on.
     if candidate in (CAR.CHRYSLER_PACIFICA_2018, CAR.CHRYSLER_PACIFICA_2018_HYBRID, CAR.CHRYSLER_PACIFICA_2019_HYBRID,
                      CAR.CHRYSLER_PACIFICA_2020, CAR.DODGE_DURANGO):
+      # Pacifica only: a little more delay so a bump doesn't start a sustained wheel wobble.
+      # Jeep is left alone. Only the delay is changed (the old kp/ki fields no longer exist).
+      ret.steerActuatorDelay = 0.15
       if _jve_bool("jvePilot.settings.steer.pid"):
         ret.lateralTuning.init('pid')
         ret.lateralTuning.pid.kpBP, ret.lateralTuning.pid.kiBP = [[9., 20.], [9., 20.]]
