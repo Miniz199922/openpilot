@@ -136,9 +136,10 @@ class DeveloperLayout(Widget):
 
     self._brake_hold_toggle = toggle_item(
       lambda: tr("Brake hold (Jeep Only)"),
-      description=lambda: tr("After ACC stops the car, it keeps the brake until you press the gas, the brake, or cancel. Off leaves stock ACC alone."),
+      description=lambda: tr("After ACC stops the car, it keeps the brake until you press the gas, the brake, or cancel. Off leaves stock ACC alone. Disabled while long is on."),
       initial_state=self._params.get_bool("BrakeHold"),
       callback=self._on_brake_hold,
+      enabled=lambda: not self._params.get_bool("AlphaLongitudinalEnabled"),
     )
     self._path_chime_toggle = toggle_item(
       lambda: tr("Green Traffic Light Alert (Beta)"),

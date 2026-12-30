@@ -251,6 +251,14 @@ class CarController(CarControllerBase):
 
   def update(self, CC, CS, now_nanos):
     can_sends = []
+    # Re-read long so turning it on mid-drive takes effect without a restart.
+    try:
+      if self.frame % 50 == 0:
+        self._long_on = bool(Params().get_bool("AlphaLongitudinalEnabled"))
+        if self._long_on:
+          self.auto_enable_acc = False
+    except Exception:
+      pass
     self._track_set_buttons(CS)
     self._steer_switch(CS)
 
@@ -388,9 +396,11 @@ class CarController(CarControllerBase):
     if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0
 
-      # Long on: the comma owns the speed. Never cancel ACC or LKAS on start.
+      # Long on: the comma owns the speed. Cancel ACC if it is still on.
       if self._long_on:
-        pass
+        if CS.out.cruiseState.available or CS.out.cruiseState.enabled:
+          self.last_button_frame = self.frame
+          can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
       elif self._lkas_disabled and (CS.out.cruiseState.available or CS.out.cruiseState.enabled):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
