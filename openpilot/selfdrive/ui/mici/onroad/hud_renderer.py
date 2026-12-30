@@ -273,8 +273,18 @@ class HudRenderer(Widget):
 
   def _draw_steering_wheel(self, rect: rl.Rectangle) -> None:
     engaged = self._status.weight(UIStatus.ENGAGED)
-    critical = self._wheel_critical_filter.update(self._show_wheel_critical) * engaged
-    status_color = self._status.color({UIStatus.ENGAGED: WHEEL_GREEN, UIStatus.OVERRIDE: WHEEL_WHITE, UIStatus.DISENGAGED: WHEEL_WHITE})
+    # LKAS green whenever lateral is active (always-on steering), not only when set
+    lat_active = False
+    try:
+      if ui_state.started and ui_state.received_since_started('carControl'):
+        lat_active = bool(ui_state.sm['carControl'].latActive)
+    except Exception:
+      pass
+    critical = self._wheel_critical_filter.update(self._show_wheel_critical) * (engaged or lat_active)
+    if lat_active:
+      status_color = WHEEL_GREEN
+    else:
+      status_color = self._status.color({UIStatus.ENGAGED: WHEEL_GREEN, UIStatus.OVERRIDE: WHEEL_WHITE, UIStatus.DISENGAGED: WHEEL_WHITE})
     wheel_color = lerp_color(status_color, WHEEL_ORANGE, critical)
     wheel_txt = self._txt_wheel
 
