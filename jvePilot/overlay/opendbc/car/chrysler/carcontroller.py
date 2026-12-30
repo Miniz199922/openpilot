@@ -56,6 +56,16 @@ JVE_BIT_DELAY = 70
 JVE_CURVE_MIN_SPEED = 5.0
 JVE_CURVE_MAX_DROP = 8.9   # m/s, 20 mph under current speed
 JVE_CURVE_TAP_GAP = 0.6    # s, one tap is 1 mph. Faster is a held button, which is 5 mph.
+# Set speed tracking from 1.0. Only runs when long is off.
+JVE_ACC_MIN_SPEED = 5.0
+JVE_ACC_MAX_DROP = 8.9
+JVE_ACC_TAP_GAP = 0.6
+JVE_ACC_FAST_DECEL_GAP = 0.3
+JVE_ACC_FAST_DECEL_ERR = 3.0 * 0.44704
+JVE_SPEED_TOL = 0.22
+JVE_MODEL_HORIZON_N = 17
+JVE_EXTEND_FUTURE_ACCEL = 10 * 0.44704
+JVE_MAX_FUTURE_DECEL = 6 * 0.44704
 
 
 class CarController(CarControllerBase):
@@ -154,6 +164,43 @@ class CarController(CarControllerBase):
     except Exception:
       return False
     return False
+
+  def read_target_params(self):
+    try:
+      self._param_checks = getattr(self, "_param_checks", 0) + 1
+      if self._param_checks % 20 != 1:
+        return
+      self._is_metric = self._params.get_bool("IsMetric")
+      self._personality = self._params.get("LongitudinalPersonality", return_default=True)
+    except Exception:
+      pass
+
+  def _model_target_speed(self):
+    try:
+      if not hasattr(self, "_long_sm") or self._long_sm is None:
+        self._long_sm = messaging.SubMaster(['longitudinalPlan', 'modelV2'])
+      self._long_sm.update(0)
+      if not self._long_sm.seen['modelV2']:
+        return None
+      model = self._long_sm['modelV2']
+      speeds = list(model.velocity.x)[:JVE_MODEL_HORIZON_N]
+      accels = list(model.acceleration.x)[:JVE_MODEL_HORIZON_N]
+      if not len(speeds) or not len(accels):
+        return None
+      mean_speed = float(sum(speeds) / len(speeds))
+      mean_accel = float(sum(accels) / len(accels))
+      if self._long_sm.seen['longitudinalPlan']:
+        lp = self._long_sm['longitudinalPlan']
+        if bool(lp.shouldStop):
+          return 0.0
+        a_target = float(lp.aTarget)
+        accel = min(mean_accel, a_target) if (a_target < 0.0 or mean_accel < -0.2) else max(mean_accel, a_target)
+      else:
+        accel = mean_accel
+      extend_future = max(-JVE_MAX_FUTURE_DECEL, min(accel * 4.0, JVE_EXTEND_FUTURE_ACCEL))
+      return mean_speed + extend_future
+    except Exception:
+      return None
 
   def _read_curve(self):
     try:
@@ -362,44 +409,43 @@ class CarController(CarControllerBase):
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
       elif CS.out.cruiseState.available:
         self.auto_enable_acc = False
-        try:
-          self._read_curve()
-          user_busy = self._prev_up or self._prev_down
-          burst = getattr(self, "_curve_burst", 0)
-          tap_ready = (self.frame - self._curve_tap_frame) * DT_CTRL >= JVE_CURVE_TAP_GAP
-          if burst > 0:
-            self._curve_burst = burst - 1
-            self.last_button_frame = self.frame
-            can_sends.append(chryslercan.create_cruise_buttons(
-              self.packer, CS.button_counter + 1, das_bus,
-              decel=self._curve_burst_down, accel=not self._curve_burst_down))
-          elif (self._curve_on and not user_busy and tap_ready
-                and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_CURVE_MIN_SPEED):
-            set_speed = float(CS.out.cruiseState.speed)
-            target = self._curve_target
-            # Never ask for more than 20 mph under current speed. The Jeep
-            # slows by the set speed, not by a brake command.
-            if target is not None:
-              target = max(target, CS.out.vEgo - JVE_CURVE_MAX_DROP)
-            down = None
-            if target is not None and target < set_speed - 0.4:
-              if self._user_set is None or set_speed > self._user_set:
-                self._user_set = set_speed
-              down = True
-            elif self._user_set is not None and set_speed < self._user_set - 0.4 and (target is None or target >= set_speed):
-              down = False
-            elif self._user_set is not None and abs(set_speed - self._user_set) < 0.5:
-              self._user_set = None
-            if down is not None:
-              # Three frames is a tap (1 mph). A longer hold is the stock 5 mph step.
-              self._curve_burst = 2
-              self._curve_burst_down = down
-              self._curve_tap_frame = self.frame
+        # Set speed tracking from 1.0. Skipped when long is on so it does not fight the planner.
+        if not self._long_on:
+          try:
+            self.read_target_params()
+            user_busy = self._prev_up or self._prev_down or bool(getattr(CS, "acc_resume", False))
+            burst = getattr(self, "_acc_burst", 0)
+            if burst > 0:
+              self._acc_burst = burst - 1
               self.last_button_frame = self.frame
               can_sends.append(chryslercan.create_cruise_buttons(
-                self.packer, CS.button_counter + 1, das_bus, decel=down, accel=not down))
-        except Exception:
-          pass
+                self.packer, CS.button_counter + 1, das_bus,
+                decel=self._acc_burst_down, accel=not self._acc_burst_down))
+            elif (not user_busy and CC.enabled
+                  and CS.out.cruiseState.enabled and CS.out.vEgo > JVE_ACC_MIN_SPEED):
+              car_set = float(CS.out.cruiseState.speed)
+              min_car_set = CS.out.vEgo - JVE_ACC_MAX_DROP
+              target = self._model_target_speed()
+              if target is not None:
+                target = max(target, min_car_set)
+              down = None
+              if target is not None:
+                if target < car_set - JVE_SPEED_TOL:
+                  down = True
+                elif target > car_set + JVE_SPEED_TOL:
+                  down = False
+              elapsed = (self.frame - getattr(self, "_acc_tap_frame", -1000)) * DT_CTRL
+              fast_decel = down is True and target is not None and (car_set - target) > JVE_ACC_FAST_DECEL_ERR
+              tap_gap = JVE_ACC_FAST_DECEL_GAP if fast_decel else JVE_ACC_TAP_GAP
+              if down is not None and elapsed >= tap_gap:
+                self._acc_burst = 5
+                self._acc_burst_down = down
+                self._acc_tap_frame = self.frame
+                self.last_button_frame = self.frame
+                can_sends.append(chryslercan.create_cruise_buttons(
+                  self.packer, CS.button_counter + 1, das_bus, decel=down, accel=not down))
+          except Exception:
+            pass
 
     # HUD alerts. Green only while the bit is really commanding.
     if self.frame % 25 == 0:
