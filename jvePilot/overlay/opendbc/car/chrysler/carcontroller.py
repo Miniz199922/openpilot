@@ -276,12 +276,25 @@ class CarController(CarControllerBase):
         except Exception:
           base_torque = force * 0.4
         t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
+        # Long stop-and-go log.
+        try:
+          if v_ego < 5.0 or a_ego < -0.3 or stopped:
+            with open("/data/media/0/long_log.txt", "a") as f:
+              f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f}\n")
+        except Exception:
+          pass
         if stop_req:
-          brake = min(-2.0, a_target) if stopped else a_target
-          if stopped and self.frame % 100 < 50:
-            brake += 0.01
-          torque = None
-          torque_req = False
+          # Stock ACC holds with zero request once fully stopped.
+          if stopped and CS.out.vEgo < 0.1:
+            brake = None
+            torque = None
+            torque_req = False
+          else:
+            brake = min(-2.0, a_target) if stopped else a_target
+            if stopped and self.frame % 100 < 50:
+              brake += 0.01
+            torque = None
+            torque_req = False
           self._smooth_torque = 0.0
         elif go_req or a_target > 0.05:
           # Smoothing from beta. Average target when not accelerating hard.
