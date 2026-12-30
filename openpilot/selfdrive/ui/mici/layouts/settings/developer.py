@@ -1,12 +1,28 @@
+import re
+import time
 from collections.abc import Callable
+from openpilot.selfdrive.navigation.county import county_button, county_detail, start_county_download
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigToggle, BigParamControl, BigCircleParamControl, GreyBigButton
-from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigInputDialog, BigConfirmationCircleButton
+from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigInputDialog, BigConfirmationCircleButton, SettingDescriptionDialog
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.widgets.ssh_key import SshKeyFetcher
+
+STREET_SIZE_MIN = 30
+STREET_SIZE_MAX = 78
+STREET_SIZE_STEP = 4
+
+
+def _gear_is(name: str, value: int) -> bool:
+  gear = ui_state.sm["carState"].gearShifter
+  raw = getattr(gear, "raw", gear)
+  try:
+    return int(raw) == value
+  except (TypeError, ValueError):
+    return str(gear).rsplit(".", 1)[-1].lower() == name
 
 
 class AlphaLongConfirmPage(NavScroller):
@@ -82,12 +98,40 @@ class DeveloperLayoutMici(NavScroller):
     self._alpha_long_toggle = BigToggle("alpha longitudinal", initial_state=ui_state.params.get_bool("AlphaLongitudinalEnabled"),
                                         toggle_callback=self._on_alpha_long_enabled,
                                         description="Use alpha openpilot longitudinal control instead of stock ACC. This may disable Automatic Emergency " +
-                                                    "Braking (AEB).")
+                                                    "Braking (AEB). Only available when the car is off or in park.")
     self._navigation_toggle = BigParamControl("navigation (alpha)", "NavigationEnabled",
                                               description="Turn-by-turn navigation with a route map. Set a destination from comma connect.")
     self._debug_mode_toggle = BigParamControl("ui debug mode", "ShowDebugInfo",
                                               toggle_callback=lambda checked: (gui_app.set_show_touches(checked), gui_app.set_show_fps(checked)),
                                               description="Show touch locations and the UI frame rate.")
+
+    # jvePilot settings
+    self._long_on = ui_state.params.get_bool("AlphaLongitudinalEnabled")
+    self._brake_hold_toggle = BigParamControl("brake hold (Jeep only)", "BrakeHold",
+                                              description="After ACC stops the car, it keeps the brake until you press the gas, the brake, or cancel. " +
+                                                          "Off leaves stock ACC alone. Disabled while long is on.")
+    self._brake_hold_toggle.set_enabled(lambda: not self._long_on)
+    self._path_chime_toggle = BigParamControl("green light alert (beta)", "PathChime",
+                                              description="A chime plays when the traffic light you are waiting for turns green and you have no " +
+                                                          "vehicle in front of you.")
+    self._reverse_camera_toggle = BigParamControl("driver camera in reverse", "ReverseCamera",
+                                                  description="Shows the driver camera while the car is in reverse. Off keeps the road camera.")
+    self._acc_on_start_toggle = BigParamControl("ACC on at start", "AccOnStart",
+                                                description="Presses the ACC button at start until ACC is ready. Off leaves the car alone.")
+    self._speed_limit_toggle = BigParamControl("speed limit", "SpeedLimit",
+                                               description="Shows the posted limit at the top right. Off hides it. Nothing shows until the streets " +
+                                                           "are downloaded.")
+    self._street_names_toggle = BigParamControl("street names", "StreetNames",
+                                                description="Shows the road name near the bottom of the driving screen. Off hides it.")
+    self._street_smaller_btn = BigButton("street text -", " ", description="Makes the street name and Coming up text smaller.")
+    self._street_smaller_btn.set_click_callback(lambda: self._change_street_size(-STREET_SIZE_STEP))
+    self._street_larger_btn = BigButton("street text +", " ", description="Makes the street name and Coming up text larger.")
+    self._street_larger_btn.set_click_callback(lambda: self._change_street_size(STREET_SIZE_STEP))
+    self._show_street_size()
+    self._county_checked = 0.0
+    self._county_btn = BigButton("street data", "download")
+    self._county_btn.set_click_callback(self._on_county)
+    self._county_btn.set_long_press_callback(lambda: gui_app.push_widget(SettingDescriptionDialog("street data", county_detail())))
 
     self._scroller.add_widgets([
       self._adb_toggle,
@@ -99,6 +143,15 @@ class DeveloperLayoutMici(NavScroller):
       self._alpha_long_toggle,
       self._debug_mode_toggle,
       self._navigation_toggle,
+      self._brake_hold_toggle,
+      self._path_chime_toggle,
+      self._reverse_camera_toggle,
+      self._acc_on_start_toggle,
+      self._speed_limit_toggle,
+      self._street_names_toggle,
+      self._street_smaller_btn,
+      self._street_larger_btn,
+      self._county_btn,
     ])
 
     # Toggle lists
@@ -111,10 +164,16 @@ class DeveloperLayoutMici(NavScroller):
       ("AlphaLongitudinalEnabled", self._alpha_long_toggle),
       ("ShowDebugInfo", self._debug_mode_toggle),
       ("NavigationEnabled", self._navigation_toggle),
+      ("BrakeHold", self._brake_hold_toggle),
+      ("PathChime", self._path_chime_toggle),
+      ("ReverseCamera", self._reverse_camera_toggle),
+      ("AccOnStart", self._acc_on_start_toggle),
+      ("SpeedLimit", self._speed_limit_toggle),
+      ("StreetNames", self._street_names_toggle),
     )
     onroad_blocked_toggles = (self._adb_toggle, self._joystick_toggle)
-    release_blocked_toggles = (self._joystick_toggle, self._long_maneuver_toggle, self._lat_maneuver_toggle, self._alpha_long_toggle, self._navigation_toggle)
-    engaged_blocked_toggles = (self._long_maneuver_toggle, self._lat_maneuver_toggle, self._alpha_long_toggle)
+    release_blocked_toggles = (self._joystick_toggle, self._long_maneuver_toggle, self._lat_maneuver_toggle, self._navigation_toggle)
+    engaged_blocked_toggles = (self._long_maneuver_toggle, self._lat_maneuver_toggle)
 
     # Hide non-release toggles on release builds
     for item in release_blocked_toggles:
@@ -127,6 +186,7 @@ class DeveloperLayoutMici(NavScroller):
     # Disable toggles that require not engaged
     for item in engaged_blocked_toggles:
       item.set_enabled(lambda: not ui_state.engaged)
+    self._alpha_long_toggle.set_enabled(lambda: not ui_state.engaged and self._in_park())
 
     # Set initial state
     if ui_state.params.get_bool("ShowDebugInfo"):
@@ -138,6 +198,8 @@ class DeveloperLayoutMici(NavScroller):
   def _update_state(self):
     super()._update_state()
     self._ssh_fetcher.update()
+    if time.monotonic() - self._county_checked > 0.5:
+      self._show_county()
 
   def show_event(self):
     super().show_event()
@@ -149,9 +211,8 @@ class DeveloperLayoutMici(NavScroller):
     # CP gating
     if ui_state.CP is not None:
       alpha_avail = ui_state.CP.alphaLongitudinalAvailable
-      if not alpha_avail or ui_state.is_release:
+      if not alpha_avail:
         self._alpha_long_toggle.set_visible(False)
-        ui_state.params.remove("AlphaLongitudinalEnabled")
       else:
         self._alpha_long_toggle.set_visible(True)
 
@@ -161,7 +222,11 @@ class DeveloperLayoutMici(NavScroller):
     else:
       self._long_maneuver_toggle.set_enabled(False)
       self._lat_maneuver_toggle.set_enabled(False)
-      self._alpha_long_toggle.set_visible(False)
+      self._alpha_long_toggle.set_visible(True)
+
+    self._long_on = ui_state.params.get_bool("AlphaLongitudinalEnabled")
+    self._show_street_size()
+    self._show_county()
 
     # Refresh toggles from params to mirror external changes
     for key, item in self._refresh_toggles:
@@ -190,12 +255,59 @@ class DeveloperLayoutMici(NavScroller):
     self._long_maneuver_toggle.set_checked(False)
     restart_needed_callback()
 
+  def _street_size(self) -> int:
+    try:
+      size = int(ui_state.params.get("StreetNameSize", return_default=True))
+    except (TypeError, ValueError):
+      size = 42
+    return min(STREET_SIZE_MAX, max(STREET_SIZE_MIN, size))
+
+  def _show_street_size(self):
+    value = f"size {self._street_size()}"
+    self._street_smaller_btn.set_value(value)
+    self._street_larger_btn.set_value(value)
+
+  def _change_street_size(self, step: int):
+    ui_state.params.put("StreetNameSize", min(STREET_SIZE_MAX, max(STREET_SIZE_MIN, self._street_size() + step)), block=True)
+    self._show_street_size()
+
+  def _show_county(self):
+    self._county_checked = time.monotonic()
+    try:
+      state = county_button().lower()
+      count = re.search(r"(\d+ of \d+)", county_detail())
+      if count and state.startswith("saving"):
+        state = "saving " + count.group(1)
+    except Exception:
+      state = "download"
+    if state != self._county_btn.get_value():
+      self._county_btn.set_value(state)
+
+  def _on_county(self):
+    start_county_download()
+    self._show_county()
+
+  def _in_park(self) -> bool:
+    # Car off: allow the toggle. Car on: only in park.
+    if not ui_state.started:
+      return True
+    try:
+      return _gear_is("park", 1)
+    except Exception:
+      return True
+
   def _on_alpha_long_enabled(self, state: bool):
     def do_toggle(_state: bool):
+      if _state and not self._in_park():
+        self._update_toggles()
+        return
       ui_state.params.put_bool("AlphaLongitudinalEnabled", _state, block=True)
       restart_needed_callback()
       self._update_toggles()
 
+    if state and not self._in_park():
+      self._alpha_long_toggle.set_checked(False)
+      return
     if state:
       # Don't show enabled state until confirm
       self._alpha_long_toggle.set_checked(False)

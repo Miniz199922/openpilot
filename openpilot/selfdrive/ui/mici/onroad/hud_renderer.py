@@ -8,6 +8,7 @@ from openpilot.selfdrive.ui.mici.onroad.confidence_ball import SHADOW_ALPHA, SHA
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade, lerp_color
 from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus, ChestnutState
+from openpilot.selfdrive.navigation.road_name import next_road, road_limit, road_name, road_text_size, start_road_names
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.lib.text_measure import measure_text_cached
@@ -25,6 +26,11 @@ WHEEL_SIZE = 52
 WHEEL_WHITE = rl.Color(255, 255, 255, 255)
 WHEEL_GREEN = rl.Color(0, 255, 64, 255)
 WHEEL_ORANGE = rl.Color(255, 115, 0, 255)
+BALL_CLEARANCE = 48  # keeps overlays clear of the confidence ball on the right edge
+ROAD_TEXT_SCALE = 0.6  # the shared size setting was made for the larger screen
+ROAD_TEXT_BOTTOM = 42  # stays above the torque bar
+LIMIT_BG = rl.Color(0, 0, 0, 166)
+LIMIT_BORDER = rl.Color(255, 255, 255, 75)
 
 
 @dataclass(frozen=True)
@@ -122,6 +128,7 @@ class HudRenderer(Widget):
     self._set_speed_alpha = 0.0
     self._personality_alpha_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
     self._chestnut_alpha_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
+    start_road_names()
 
   def set_wheel_critical_icon(self, critical: bool):
     """Set the wheel icon to critical or normal state."""
@@ -183,6 +190,57 @@ class HudRenderer(Widget):
       self._draw_set_speed(rect)
 
     self._draw_model_source(rect)
+
+    if self._can_draw_top_icons:
+      try:
+        if self._personality_alpha_filter.x < 0.1:
+          self._draw_speed_limit(rect)
+        self._draw_road_name(rect)
+      except Exception:
+        pass
+
+  def _draw_speed_limit(self, rect: rl.Rectangle) -> None:
+    """Posted limit at the top right. Hidden when the saved streets have no speed."""
+    limit = road_limit()
+    if limit <= 0:
+      return
+    if ui_state.is_metric:
+      limit = int(round(limit / KM_TO_MILE))
+    number = str(int(limit))
+    label_size = 16
+    number_size = 34
+    label_w = measure_text_cached(self._font_bold, "LIMIT", label_size).x
+    number_w = measure_text_cached(self._font_bold, number, number_size).x
+    width = max(64, number_w + 16)
+    height = 66
+    x = rect.x + rect.width - BALL_CLEARANCE - width
+    y = rect.y + 12
+    sign = rl.Rectangle(x, y, width, height)
+    rl.draw_rectangle_rounded(sign, 0.35, 10, LIMIT_BG)
+    rl.draw_rectangle_rounded_lines_ex(sign, 0.35, 10, 2, LIMIT_BORDER)
+    rl.draw_text_ex(self._font_bold, "LIMIT", rl.Vector2(x + (width - label_w) / 2, y + 7), label_size, 0, COLORS.WHITE)
+    rl.draw_text_ex(self._font_bold, number, rl.Vector2(x + (width - number_w) / 2, y + 23), number_size, 0, COLORS.WHITE)
+
+  def _draw_road_name(self, rect: rl.Rectangle) -> None:
+    name = road_name()
+    if not name:
+      return
+    upcoming = next_road()
+    lines = [name]
+    if upcoming and upcoming != name:
+      lines.append("Coming up  " + upcoming)
+    size = max(12, int(round(road_text_size() * ROAD_TEXT_SCALE)))
+    max_w = rect.width - 2 * BALL_CLEARANCE
+    widest = max(measure_text_cached(self._font_medium, line, size).x for line in lines)
+    if widest > max_w > 0:
+      size = max(12, int(size * max_w / widest))
+    line_h = measure_text_cached(self._font_medium, name, size).y
+    y = rect.y + rect.height - ROAD_TEXT_BOTTOM - line_h * len(lines)
+    for line in lines:
+      x = rect.x + (rect.width - measure_text_cached(self._font_medium, line, size).x) / 2
+      rl.draw_text_ex(self._font_medium, line, rl.Vector2(x + 2, y + 2), size, 0, LIMIT_BG)
+      rl.draw_text_ex(self._font_medium, line, rl.Vector2(x, y), size, 0, COLORS.WHITE)
+      y += line_h
 
   def render_steering_wheel(self, rect: rl.Rectangle) -> None:
     """Draw the steering wheel centered at the bottom of rect, after render() has updated state."""

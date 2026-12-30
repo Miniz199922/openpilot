@@ -6,6 +6,7 @@ from openpilot.selfdrive.ui.mici.layouts.settings.settings import SettingsLayout
 from openpilot.selfdrive.ui.mici.layouts.offroad_alerts import MiciOffroadAlerts
 from openpilot.selfdrive.ui.mici.onroad.augmented_road_view import AugmentedRoadView
 from openpilot.selfdrive.ui.ui_state import device, ui_state
+from openpilot.selfdrive.navigation.county import resume_if_partial, start_network_watch
 from openpilot.selfdrive.ui.mici.layouts.onboarding import OnboardingWindow
 from openpilot.selfdrive.ui.body.layouts.onroad import BodyLayout
 from openpilot.system.ui.widgets import Widget
@@ -65,6 +66,10 @@ class MiciMainLayout(Scroller):
 
     # initialize correct onroad layout
     self._on_body_changed()
+
+    # Keep going if a street download was left unfinished, and pick it up when the internet returns.
+    start_network_watch()
+    resume_if_partial()
 
   @property
   def _onroad_layout(self) -> Widget:
