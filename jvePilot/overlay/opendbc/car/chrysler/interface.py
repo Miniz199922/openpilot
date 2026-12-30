@@ -2,6 +2,8 @@
 from opendbc.car import get_safety_config, structs
 from opendbc.car.chrysler.carcontroller import CarController
 from opendbc.car.chrysler.carstate import CarState
+from opendbc.car.chrysler.carcontroller_acc import CarController as AccCarController
+from opendbc.car.chrysler.carstate_acc import CarState as AccCarState
 from opendbc.car.chrysler.radar_interface import RadarInterface
 from opendbc.car.chrysler.values import CAR, CUSW_CARS, RAM_HD, RAM_DT, RAM_CARS, ChryslerFlags, ChryslerSafetyFlags
 from opendbc.car.interfaces import CarInterfaceBase
@@ -21,6 +23,14 @@ class CarInterface(CarInterfaceBase):
   RadarInterface = RadarInterface
 
   DRIVABLE_GEARS = (structs.CarState.GearShifter.low,)
+
+  def __init__(self, CP: structs.CarParams):
+    # Long off runs the stock ACC path. Decided once here so state and controller always match.
+    acc_mode = (not CP.pcmCruise) or (CP.carFingerprint in CUSW_CARS and not _jve_bool("AlphaLongitudinalEnabled"))
+    if acc_mode:
+      self.CarState = AccCarState
+      self.CarController = AccCarController
+    super().__init__(CP)
 
   @staticmethod
   def _get_params(ret: structs.CarParams, candidate, fingerprint, car_fw, alpha_long, is_release, docs) -> structs.CarParams:
@@ -97,14 +107,15 @@ class CarInterface(CarInterfaceBase):
     if (0x62cc033 if candidate in CUSW_CARS else 0x2d0) in fingerprint[0]:
       ret.flags |= ChryslerFlags.HAS_BSM.value
 
-    # Comma long. Planner owns the speed, path looks like chill mode.
-    # When long is off, match 1.0: pcmCruise False so the set-speed tracking owns the speed.
+    # Comma long. Planner owns the speed.
     ret.alphaLongitudinalAvailable = True
     if _jve_bool("AlphaLongitudinalEnabled"):
       ret.openpilotLongitudinalControl = True
       ret.pcmCruise = True
-    else:
-      ret.openpilotLongitudinalControl = False
+    elif candidate not in CUSW_CARS:
+      # Long off: separate comma's set speed from the car's PCM set speed so CarController
+      # can adjust stock ACC to track the model's target speed.
+      ret.openpilotLongitudinalControl = True
       ret.pcmCruise = False
 
     return ret

@@ -156,7 +156,7 @@ class TogglesLayout(Widget):
     self._initial_cruise_speed.action_item.refresh()
 
     if ui_state.CP is not None:
-      self._long_personality_setting.action_item.set_enabled(ui_state.has_longitudinal_control)
+      self._long_personality_setting.action_item.set_enabled(ui_state.has_longitudinal_control or (ui_state.CP.brand == 'chrysler' and bool(ui_state.CP.openpilotLongitudinalControl)))
 
     # TODO: make a param control list item so we don't need to manage internal state as much here
     # refresh toggles from params to mirror external changes

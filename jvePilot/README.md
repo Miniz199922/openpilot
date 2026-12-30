@@ -35,11 +35,12 @@ You don't have to set anything up. It figures out on its own if you have one.
 
 ## Normal cruise (Long off)
 
-This is the default. Your car's own ACC still handles the gas and brakes, and the comma nudges the speed based on what it sees coming up, like slowing down for curves.
+This is the default. Your car's own ACC still handles the gas and brakes, and the comma nudges the speed based on what it sees coming up, like slowing down for curves. It won't go over the speed you set.
 
 - **Tap** set + or set - to jump 5 mph, to the next round number. So 31 goes to 35.
 - **Hold** it to move 1 mph at a time.
 - **Resume** brings back the last speed you had set.
+- The driving personality (aggressive, standard, relaxed) changes how hard it picks speed back up. You can switch it in settings or with the follow distance button on the wheel.
 
 ### ACC on at start
 

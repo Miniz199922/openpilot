@@ -73,9 +73,20 @@ def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
     raise NotImplementedError("Longitudinal personality not supported")
 
 
+RELAXED_T_FOLLOW = 1.8
+
+
+def use_stock_following(stock=True):
+  # Long off on Chrysler: stock ACC tracking was tuned with the stock numbers.
+  global LEAD_DANGER_FACTOR, STOP_DISTANCE, RELAXED_T_FOLLOW
+  LEAD_DANGER_FACTOR = 0.75 if stock else 0.9
+  STOP_DISTANCE = 6.0 if stock else 8.0
+  RELAXED_T_FOLLOW = 1.45 if stock else 1.8
+
+
 def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
   if personality == log.LongitudinalPersonality.relaxed:
-    return 1.8
+    return RELAXED_T_FOLLOW
   elif personality == log.LongitudinalPersonality.standard:
     return 1.45
   elif personality == log.LongitudinalPersonality.aggressive:
