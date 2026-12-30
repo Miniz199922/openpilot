@@ -289,16 +289,6 @@ class CarController(CarControllerBase):
             torque = None
             torque_req = False
           self._smooth_torque = 0.0
-          # Long stop-and-go log.
-          try:
-            with open("/data/media/0/long_log.txt", "a") as f:
-              f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f}\n")
-          except Exception:
-            try:
-              with open("/tmp/long_log.txt", "a") as f:
-                f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f}\n")
-            except Exception:
-              pass
         elif go_req or a_target > 0.05:
           # Smoothing from beta. Average target when not accelerating hard.
           if a_target > 0 and set_ms > v_ego + SLOW_WINDOW:
@@ -333,6 +323,12 @@ class CarController(CarControllerBase):
           brake = None
           self._smooth_torque = torque if torque else 0.0
         if self.frame % 2 == 0:
+          # Long log. Writes every frame when long is active.
+          try:
+            with open("/data/media/0/long_log.txt", "a") as f:
+              f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f}\n")
+          except Exception:
+            pass
           can_sends.append(chryslercan.das_3_command(
             self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
             stop_req, brake if brake is None or -3.5 <= brake <= 0 else max(-3.5, min(0, brake)),
