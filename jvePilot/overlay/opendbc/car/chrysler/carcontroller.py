@@ -276,12 +276,16 @@ class CarController(CarControllerBase):
         except Exception:
           base_torque = force * 0.4
         t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
-        # Long stop-and-go log. Always write when long is active.
+        # Long stop-and-go log. Try media, fall back to /tmp.
         try:
           with open("/data/media/0/long_log.txt", "a") as f:
             f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f}\n")
         except Exception:
-          pass
+          try:
+            with open("/tmp/long_log.txt", "a") as f:
+              f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f}\n")
+          except Exception:
+            pass
         if stop_req:
           # Stock ACC holds with zero request once fully stopped.
           if stopped and CS.out.vEgo < 0.1:
