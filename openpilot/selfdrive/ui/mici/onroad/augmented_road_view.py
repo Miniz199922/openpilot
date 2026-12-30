@@ -1,3 +1,4 @@
+import time
 import numpy as np
 import raylib_nb as rl
 from openpilot.cereal import log
@@ -26,6 +27,7 @@ OpState = log.SelfdriveState.OpenpilotState
 CALIBRATED = log.ExtrinsicsCalibration.Status.calibrated
 NARROW_ROAD_CAM = VisionStreamType.VISION_STREAM_NARROW_ROAD
 WIDE_CAM = VisionStreamType.VISION_STREAM_WIDE_ROAD
+DRIVER_CAM = VisionStreamType.VISION_STREAM_CABIN
 VisualAlert = car.CarControl.HUDControl.VisualAlert
 DM_ALERTS = ('driverDistracted2', 'driverDistracted3')
 UNCOLORED_ALERTS = ('brakeHold', 'resumeRequired', 'laneChangeBlocked', 'driverUnresponsive1', 'driverUnresponsive2', 'driverUnresponsive3')
@@ -172,6 +174,12 @@ class AugmentedRoadView(CameraView):
     self._content_rect = rl.Rectangle()
     self._last_click_time = 0.0
 
+    self._extras_checked = 0.0
+    self._rev_on = False
+    self._chime_on = False
+    self._chime_armed = True
+    self._green_since: float | None = None
+
     # Bookmark icon with swipe gesture
     self._bookmark_icon = BookmarkIcon(bookmark_callback)
 
@@ -229,6 +237,8 @@ class AugmentedRoadView(CameraView):
       self._render_left_panel(False)
       return
 
+    self._refresh_extras()
+    self._maybe_path_chime()
     self._switch_stream_if_needed(ui_state.sm)
 
     # Update calibration before rendering
@@ -259,7 +269,9 @@ class AugmentedRoadView(CameraView):
     super()._render(self._content_rect)
 
     # Draw all UI overlays
-    self._model_renderer.render(self._content_rect)
+    showing_driver = self.stream_type == DRIVER_CAM
+    if not showing_driver:
+      self._model_renderer.render(self._content_rect)
 
     # Fade out bottom of overlays for looks
     rl.draw_texture_ex(self._fade_texture, rl.Vector2(self._content_rect.x, self._content_rect.y), 0.0, 1.0, rl.WHITE)
@@ -273,10 +285,11 @@ class AugmentedRoadView(CameraView):
                                                              alert_to_render.visual_alert == VisualAlert.steerRequired)
     self._hud_renderer.set_wheel_critical_icon(warning and event not in DM_ALERTS)
     self._driver_state_renderer.set_warning(warning and event in DM_ALERTS and (ui_state.status != UIStatus.DISENGAGED or ui_state.always_on_dm))
-    self._alert_renderer.render(self._content_rect)
+    if not showing_driver:
+      self._alert_renderer.render(self._content_rect)
     self._hud_renderer.render(self._content_rect)
 
-    self._confidence_ball.set_hidden(show_navigation or (alert_to_render is not None and not not_animating_out))
+    self._confidence_ball.set_hidden(show_navigation or showing_driver or (alert_to_render is not None and not not_animating_out))
     self._confidence_ball.render(self._content_rect)
 
     # Draw fake rounded border
@@ -330,8 +343,80 @@ class AugmentedRoadView(CameraView):
     self._navigation.close()
     super().close()
 
+  def _refresh_extras(self):
+    now = time.monotonic()
+    if now - self._extras_checked < 1.0:
+      return
+    self._extras_checked = now
+    try:
+      self._rev_on = ui_state.params.get_bool("ReverseCamera")
+      self._chime_on = ui_state.params.get_bool("PathChime")
+    except Exception:
+      self._rev_on = self._chime_on = False
+
+  def _in_reverse(self, sm) -> bool:
+    try:
+      gear = sm['carState'].gearShifter
+      try:
+        return int(getattr(gear, "raw", gear)) == 4
+      except (TypeError, ValueError):
+        return str(gear).rsplit(".", 1)[-1].lower() == "reverse"
+    except Exception:
+      return False
+
+  def _maybe_path_chime(self):
+    """Green light chime. Stopped, no lead, model far point > 30m. Fires once per stop."""
+    try:
+      if not self._chime_on:
+        self._chime_armed = True
+        self._green_since = None
+        return
+      if not ui_state.received_since_started("modelV2"):
+        return
+      sm = ui_state.sm
+      CS = sm['carState']
+      stopped = float(CS.vEgo) < 1.0 or CS.standstill
+      lead = False
+      try:
+        rs = sm['radarState']
+        lead = bool(rs and rs.leadOne.present and float(rs.leadOne.dRel) < 50.0)
+      except Exception:
+        pass
+      model_far = False
+      try:
+        model = sm['modelV2']
+        model_far = bool(model and len(model.position.x) > 0 and float(model.position.x[-1]) > 30.0)
+      except Exception:
+        pass
+
+      if stopped and not CS.gasPressed and not lead and model_far:
+        now = time.monotonic()
+        if self._green_since is None:
+          self._green_since = now
+        # Hold briefly so a one-frame model blip does not chime
+        if now - self._green_since >= 0.1 and self._chime_armed:
+          self._chime_armed = False
+          raw = ui_state.params.get("PathChimeTick")
+          try:
+            tick = int(raw) if raw not in (None, b"", "") else 0
+          except Exception:
+            tick = 0
+          ui_state.params.put("PathChimeTick", tick + 1)
+      else:
+        self._green_since = None
+        if not stopped:
+          self._chime_armed = True
+    except Exception:
+      return
+
+  def _frame_color(self):
+    self._enhance_driver = self.stream_type == DRIVER_CAM
+    return super()._frame_color()
+
   def _switch_stream_if_needed(self, sm):
-    if sm['carParams'].openpilotLongitudinalControl and WIDE_CAM in self.available_streams:
+    if self._rev_on and self._in_reverse(sm) and DRIVER_CAM in self.available_streams:
+      target = DRIVER_CAM
+    elif sm['carParams'].openpilotLongitudinalControl and WIDE_CAM in self.available_streams:
       v_ego = sm['carState'].vEgo
       if v_ego < WIDE_CAM_MAX_SPEED:
         target = WIDE_CAM
@@ -339,7 +424,7 @@ class AugmentedRoadView(CameraView):
         target = NARROW_ROAD_CAM
       else:
         # Hysteresis zone - keep current stream
-        target = self.stream_type
+        target = WIDE_CAM if self.stream_type == DRIVER_CAM else self.stream_type
     else:
       target = NARROW_ROAD_CAM
 
@@ -370,6 +455,11 @@ class AugmentedRoadView(CameraView):
       self.view_from_wide_calib = view_frame_from_device_frame @ wide_from_device @ device_from_calib
 
   def _calc_frame_matrix(self, rect: rl.Rectangle) -> np.ndarray:
+    if self.stream_type == DRIVER_CAM:
+      base = CameraView._calc_frame_matrix(self, rect)
+      base[0, 0] *= 1.5
+      base[1, 1] *= 1.5
+      return base
     cache_key = (
       ui_state.sm.recv_frame['extrinsicsCalibration'],
       int(self._content_rect.width),
