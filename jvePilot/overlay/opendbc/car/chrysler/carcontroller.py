@@ -279,7 +279,10 @@ class CarController(CarControllerBase):
         if stop_req:
           # Firm hold once fully stopped. Zero request lets the Jeep roll.
           if stopped and CS.out.vEgo < 0.15:
+            # Firm hold with beta fidget so the request is not constant.
             brake = -0.8
+            if self.frame % 100 < 50:
+              brake += 0.01
             torque = None
             torque_req = False
           else:
