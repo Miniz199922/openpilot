@@ -278,8 +278,8 @@ class CarController(CarControllerBase):
         t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
         if stop_req:
           # Firm hold once fully stopped. Zero request lets the Jeep roll.
-          if stopped and CS.out.vEgo < 0.1:
-            brake = -1.2
+          if stopped and CS.out.vEgo < 0.15:
+            brake = -1.0
             torque = None
             torque_req = False
           else:
@@ -326,7 +326,7 @@ class CarController(CarControllerBase):
           # Long log. Writes every frame when long is active.
           try:
             with open("/data/media/0/long_log.txt", "a") as f:
-              f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f}\n")
+              f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f},hold\n")
           except Exception:
             pass
           can_sends.append(chryslercan.das_3_command(
