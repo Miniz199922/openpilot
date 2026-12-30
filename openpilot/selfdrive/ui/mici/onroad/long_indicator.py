@@ -33,10 +33,8 @@ class LongIndicator(Widget):
     long = ui_state.has_longitudinal_control
     dial_alpha, icons_alpha = self._alpha_filter.update(np.array([not long, long]) * self._should_draw).tolist()
     disengaged = self._status.weight(UIStatus.DISENGAGED)
-    engaged = 1 - disengaged
     dial_rect = rl.Rectangle(rect.x - 2, rect.y, rect.width, rect.height)
-    dial_color = rl.Color(0, int(255 * engaged), int(64 * engaged), 255) if engaged > 0.5 else rl.Color(255, 255, 255, 255)
-    self._draw_centered(self._txt_speed_dial, dial_rect, 120, (0.9 - (0.9 - DIMMED_ICON_ALPHA) * disengaged) * dial_alpha, dial_color)
+    self._draw_centered(self._txt_speed_dial, dial_rect, 120, (0.9 - (0.9 - DIMMED_ICON_ALPHA) * disengaged) * dial_alpha)
 
     live = ui_state.started and ui_state.received_since_started('selfdriveState')
     personality = ui_state.sm['selfdriveState'].personality.raw if live else ui_state.personality_param
@@ -46,7 +44,6 @@ class LongIndicator(Widget):
       self._draw_centered(txt, rect, y, (0.35 + (lit_alpha - 0.35) * lit) * icons_alpha)
 
   @staticmethod
-  def _draw_centered(texture: rl.Texture, rect: rl.Rectangle, y: float, alpha: float, color: rl.Color = None) -> None:
+  def _draw_centered(texture: rl.Texture, rect: rl.Rectangle, y: float, alpha: float) -> None:
     pos = rl.Vector2(rect.x + (rect.width - texture.width) / 2, rect.y + y - texture.height / 2)
-    c = color if color else rl.Color(255, 255, 255, 255)
-    rl.draw_texture_ex(texture, pos, 0.0, 1.0, rl.Color(c.r, c.g, c.b, round(255 * alpha)))
+    rl.draw_texture_ex(texture, pos, 0.0, 1.0, rl.Color(255, 255, 255, round(255 * alpha)))

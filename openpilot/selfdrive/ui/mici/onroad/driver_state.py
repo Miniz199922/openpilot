@@ -114,11 +114,7 @@ class DriverStateRenderer(Widget):
     warning = self._warning_filter.update(self._warning)
     person_pos = rl.Vector2(self._rect.x + (self._rect.width - self._dm_person.width) / 2,
                             self._rect.y + (self._rect.height - self._dm_person.height) / 2)
-    engaged = ui_state.status == UIStatus.ENGAGED
-    if engaged and not warning:
-      person_color = rl.Color(0, 255, 64, 255)
-    else:
-      person_color = lerp_color(PERSON_WHITE, PERSON_ORANGE, warning)
+    person_color = lerp_color(PERSON_WHITE, PERSON_ORANGE, warning)
     person_alpha = 255 * 0.9 * self._fade_filter.x
     rl.draw_texture_ex(self._dm_person, person_pos, 0.0, 1.0, rl.Color(person_color.r, person_color.g, person_color.b, int(person_alpha)))
     rl.draw_texture_ex(self._dm_person_highlight, person_pos, 0.0, 1.0, rl.Color(255, 255, 255, int(person_alpha * warning)))

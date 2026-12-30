@@ -84,38 +84,6 @@ class Controls:
       device_motion = Pose.from_device_motion(self.sm['deviceMotion'])
       self.calibrated_pose = self.pose_calibrator.build_calibrated_pose(device_motion)
 
-  def _maybe_curve_target(self, model):
-    """10-second curve speed for the Chrysler set-speed nudge."""
-    try:
-      self._curve_checks = getattr(self, "_curve_checks", 0) + 1
-      if self._curve_checks % 20 == 1:
-        from openpilot.common.params import Params
-        if not hasattr(self, "_curve_params"):
-          self._curve_params = Params()
-        self._curve_on = self._curve_params.get_bool("CurveSlow")
-      if not getattr(self, "_curve_on", False):
-        return
-      target = None
-      for tm, yaw in zip(model.position.t, model.orientationRate.z):
-        if tm > 10.0:
-          break
-        if abs(yaw) < 0.02:
-          continue
-        v_lim = 1.3 / abs(yaw) - 0.5
-        if target is None or v_lim < target:
-          target = max(0.0, v_lim)
-      if target is None:
-        if getattr(self, "_curve_last", None) is not None:
-          self._curve_params.put("CurveTarget", "")
-          self._curve_last = None
-        return
-      last = getattr(self, "_curve_last", None)
-      if last is None or abs(target - last) > 0.4:
-        self._curve_params.put("CurveTarget", f"{target:.2f}")
-        self._curve_last = target
-    except Exception:
-      pass
-
   def state_control(self):
     CS = self.sm['carState']
 
@@ -137,8 +105,6 @@ class Controls:
 
     long_plan = self.sm['longitudinalPlan']
     model_v2 = self.sm['modelV2']
-
-    self._maybe_curve_target(model_v2)
 
     CC = car.CarControl.new_message()
     CC.enabled = self.sm['selfdriveState'].enabled
@@ -171,13 +137,7 @@ class Controls:
         self._lkas_disabled = bool(self.params.get_bool("LkasDisabled"))
       except Exception:
         self._lkas_disabled = False
-    # Long on: steer over ~4 mph in Drive without Set, same idea as chill.
-    long_always = False
-    try:
-      long_always = bool(self.params.get_bool("AlphaLongitudinalEnabled")) and in_drive and CS.vEgo > 1.8 and not CS.seatbeltUnlatched
-    except Exception:
-      pass
-    CC.latActive = (self.sm['selfdriveState'].active or acc_on or pacifica_always or long_always) and not steer_blocked and \
+    CC.latActive = (self.sm['selfdriveState'].active or acc_on or pacifica_always) and not steer_blocked and \
                    not self._lkas_disabled and \
                    (not standstill or self.CP.steerAtStandstill)
     CC.longActive = CC.enabled and not any(e.overrideLongitudinal for e in self.sm['onroadEvents']) and self.CP.openpilotLongitudinalControl
@@ -243,7 +203,7 @@ class Controls:
     # A Chrysler brake press drops stock ACC. The panda then discards the LKAS
     # torque frame, so the icon stays green and the wheel goes light. Do not
     # send that cancel while lateral is still being held.
-    if self.CP.brand == "chrysler" and (bool(CS.brakePressed) or CC.latActive):
+    if self.CP.brand == "chrysler" and (bool(CS.brakePressed) or CC.latActive or CC.enabled):
       CC.cruiseControl.cancel = False
     else:
       CC.cruiseControl.cancel = CS.cruiseState.enabled and (not CC.enabled or not self.CP.pcmCruise)
