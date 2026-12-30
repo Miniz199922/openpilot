@@ -7,6 +7,14 @@ from opendbc.car.interfaces import CarStateBase
 ButtonType = structs.CarState.ButtonEvent.Type
 
 
+def _alpha_long_on():
+  try:
+    from openpilot.common.params import Params
+    return Params().get_bool("AlphaLongitudinalEnabled")
+  except Exception:
+    return False
+
+
 class CarState(CarStateBase):
   def __init__(self, CP):
     super().__init__(CP)
@@ -26,8 +34,6 @@ class CarState(CarStateBase):
     self.distance_button = 0
     self.acc_set_up = False
     self.acc_set_down = False
-    self.acc_resume = False
-    self.acc_cancel = False
     self.lkas_button = False
     self.lkas_heartbit = None
     self.brake_hold = False
@@ -36,6 +42,8 @@ class CarState(CarStateBase):
     self.acc_decelerating = False
     self.cruise_active_actual = False
     self.forward_gear = False
+    self.long_enabled = False
+    self._prev_set = False
     self._brake_hold_on = False
     self._bh_params = None
     self._bh_frame = 0
@@ -51,10 +59,6 @@ class CarState(CarStateBase):
     ret = structs.CarState()
 
     prev_distance_button = self.distance_button
-    prev_acc_set_up = self.acc_set_up
-    prev_acc_set_down = self.acc_set_down
-    prev_acc_resume = self.acc_resume
-    prev_acc_cancel = self.acc_cancel
     self.distance_button = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Dec"]
 
     # lock info
@@ -71,10 +75,11 @@ class CarState(CarStateBase):
     ret.gasPressed = cp.vl["ECM_5"]["Accelerator_Position"] > 1e-5
 
     # car speed
-    ret.vEgoRaw = cp.vl["ESP_8"]["Vehicle_Speed"] * CV.KPH_TO_MS
     if self.CP.carFingerprint in RAM_CARS:
+      ret.vEgoRaw = cp.vl["ESP_8"]["Vehicle_Speed"] * CV.KPH_TO_MS
       ret.gearShifter = self.parse_gear_shifter(self.shifter_values.get(cp.vl["Transmission_Status"]["Gear_State"], None))
     else:
+      ret.vEgoRaw = (cp.vl["SPEED_1"]["SPEED_LEFT"] + cp.vl["SPEED_1"]["SPEED_RIGHT"]) / 2.
       ret.gearShifter = self.parse_gear_shifter(self.shifter_values.get(cp.vl["GEAR"]["PRNDL"], None))
     ret.vEgo, ret.aEgo = self.update_speed_kf(ret.vEgoRaw)
     ret.standstill = not ret.vEgoRaw > 0.001
@@ -100,38 +105,111 @@ class CarState(CarStateBase):
     ret.cruiseState.nonAdaptive = cp_cruise.vl["DAS_4"]["ACC_STATE"] in (1, 2)  # 1 NormalCCOn and 2 NormalCCSet
     ret.cruiseState.standstill = cp_cruise.vl["DAS_3"]["ACC_STANDSTILL"] == 1
 
-    # Comma long: any set button with ACC off engages when the switch is on.
+    # Comma long: any set button with ACC off engages, same as the beta.
+    # The rising edge of cruiseState.enabled is what selfdrived engages on.
     try:
-      long_on = bool(Params().get_bool("AlphaLongitudinalEnabled"))
+      acc_off = cp_cruise.vl["DAS_4"]["ACC_STATE"] == 0
+      set_pressed = (cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1 or
+                     cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1 or
+                     cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1)
     except Exception:
-      long_on = False
-    if long_on:
+      acc_off = False
+      set_pressed = False
+    if _alpha_long_on():
       try:
-        acc_off = cp_cruise.vl["DAS_4"]["ACC_STATE"] == 0
-        set_pressed = (cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1 or
-                       cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1 or
-                       cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1)
+        from openpilot.common.swaglog import cloudlog
+        if set_pressed and not getattr(self, "_prev_set", False):
+          cloudlog.info("long set press: acc_off=%s gear=%s", acc_off, ret.gearShifter)
       except Exception:
-        acc_off = False
-        set_pressed = False
-      if acc_off and set_pressed and not getattr(self, "_prev_set", False):
-        in_drive = ret.gearShifter not in (
-          structs.CarState.GearShifter.park,
-          structs.CarState.GearShifter.reverse,
-          structs.CarState.GearShifter.neutral,
-        )
-        if in_drive and not ret.seatbeltUnlatched:
-          self.long_enabled = True
-          ret.buttonEnable = True
-      self._prev_set = set_pressed
+        pass
+    if _alpha_long_on() and acc_off:
+      in_drive = ret.gearShifter not in (
+        structs.CarState.GearShifter.park,
+        structs.CarState.GearShifter.reverse,
+        structs.CarState.GearShifter.neutral,
+      )
+      if set_pressed and not getattr(self, "_prev_set", False):
+        try:
+          from openpilot.common.swaglog import cloudlog
+          cloudlog.info("long set: gear=%s in_drive=%s", ret.gearShifter, in_drive)
+        except Exception:
+          pass
+      if set_pressed and not getattr(self, "_prev_set", False) and in_drive and not ret.seatbeltUnlatched:
+        was_on = getattr(self, "long_enabled", False)
+        self.long_enabled = True
+        ret.buttonEnable = True
+        try:
+          is_resume = cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1
+        except Exception:
+          is_resume = False
+        # Only capture on a fresh engage with Set. Do not recapture while already on.
+        if not was_on and (not is_resume or not hasattr(self, "_long_set_speed") or getattr(self, "_long_set_speed", 0) < 1.0):
+          self._long_set_speed = max(ret.vEgo, 5.0)
+      # +/- while long is on. Short is 1, hold is 5. Never recapture here.
+      if getattr(self, "long_enabled", False):
+        try:
+          up = cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1
+          down = cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1
+        except Exception:
+          up = down = False
+        cur = getattr(self, "_long_set_speed", 5.0)
+        # Short press is 1 mph. Hold past 0.4 s is 5. Never jump to current here.
+        if up and not getattr(self, "_prev_up", False):
+          self._up_hold = 1
+        elif up:
+          self._up_hold = getattr(self, "_up_hold", 0) + 1
+          if self._up_hold == 40:
+            self._long_set_speed = cur + 2.235
+        elif getattr(self, "_up_hold", 0) > 0 and getattr(self, "_up_hold", 0) < 40:
+          self._long_set_speed = cur + 0.447
+          self._up_hold = 0
+        else:
+          self._up_hold = 0
+
+        if down and not getattr(self, "_prev_down", False):
+          self._down_hold = 1
+        elif down:
+          self._down_hold = getattr(self, "_down_hold", 0) + 1
+          if self._down_hold == 40:
+            self._long_set_speed = max(0.0, cur - 2.235)
+        elif getattr(self, "_down_hold", 0) > 0 and getattr(self, "_down_hold", 0) < 40:
+          self._long_set_speed = max(0.0, cur - 0.447)
+          self._down_hold = 0
+        else:
+          self._down_hold = 0
+
+        self._prev_up = up
+        self._prev_down = down
+      if ret.brakePressed or (hasattr(self, "acc_cancel") and self.acc_cancel):
+        self.long_enabled = False
+      if getattr(self, "long_enabled", False):
+        ret.cruiseState.enabled = True
+        ret.cruiseState.available = True
+        ret.cruiseState.nonAdaptive = False
+        spd = getattr(self, "_long_set_speed", max(ret.vEgo, 5.0))
+        ret.cruiseState.speed = spd
+        ret.cruiseState.speedCluster = spd
     else:
       self.long_enabled = False
+    self._prev_set = set_pressed
 
     # jve brake hold. Same idea as feature/brake-hold. Steering does not use this.
     # This Jeep still shows about 0.1 mph when it is stopped, so the stock
     # standstill bit never turns on. Treat that as stopped.
     self.das_3 = dict(cp_cruise.vl["DAS_3"])
-    self.acc_accelerating = self.das_3.get("ENGINE_TORQUE_REQUEST_MAX", 0) == 1
+    # Torque inputs for the long calculation, same as the beta.
+    try:
+      self.torqMin = cp_cruise.vl["DAS_3"].get("ENGINE_TORQUE_REQUEST", 0)
+      self.torqMax = cp_cruise.vl["ECM_TRQ"].get("ENGINE_TORQ_MAX", 200)
+      self.transmission_gear = int(cp_cruise.vl["TCM_A7"].get("CurrentGear", 1))
+      self.gasRpm = cp_cruise.vl["ECM_1"].get("ENGINE_RPM", 800)
+      self.engine_torque = cp_cruise.vl["ECM_1"].get("ENGINE_TORQUE", 0)
+    except Exception:
+      self.torqMin = 0
+      self.torqMax = 200
+      self.transmission_gear = 1
+      self.gasRpm = 800
+      self.engine_torque = 0
     self.acc_decelerating = self.das_3.get("ACC_DECEL_REQ", 0) == 1
     self.cruise_active_actual = self.das_3.get("ACC_ACTIVE", 0) == 1
     _stopped_gears = []
@@ -226,11 +304,9 @@ class CarState(CarStateBase):
     try:
       self.acc_set_up = cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1
       self.acc_set_down = cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1
-      self.acc_resume = cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1
     except Exception:
       self.acc_set_up = False
       self.acc_set_down = False
-      self.acc_resume = False
     # Dash LKAS button. The heartbeat is the camera's copy on bus 2.
     self.lkas_button = False
     self.lkas_heartbit = None
@@ -246,13 +322,23 @@ class CarState(CarStateBase):
       except Exception:
         self.lkas_heartbit = None
 
-    ret.buttonEvents = [
-      *create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise}),
-      *create_button_events(int(self.acc_set_up), int(prev_acc_set_up), {1: ButtonType.accelCruise}),
-      *create_button_events(int(self.acc_set_down), int(prev_acc_set_down), {1: ButtonType.decelCruise}),
-      *create_button_events(int(self.acc_resume), int(prev_acc_resume), {1: ButtonType.resumeCruise}),
-      *create_button_events(int(self.acc_cancel), int(prev_acc_cancel), {1: ButtonType.cancel}),
-    ]
+    # Cruise buttons so +/- can change the set speed.
+    button_events = []
+    try:
+      for btn_type, sig in (
+        (structs.CarState.ButtonEvent.Type.accelCruise, "ACC_Accel"),
+        (structs.CarState.ButtonEvent.Type.decelCruise, "ACC_Decel"),
+        (structs.CarState.ButtonEvent.Type.resumeCruise, "ACC_Resume"),
+        (structs.CarState.ButtonEvent.Type.cancel, "ACC_Cancel"),
+      ):
+        pressed = cp.vl["CRUISE_BUTTONS"][sig] == 1
+        prev = getattr(self, f"_prev_{sig}", False)
+        if pressed != prev:
+          button_events.append(structs.CarState.ButtonEvent(type=btn_type, pressed=pressed))
+        setattr(self, f"_prev_{sig}", pressed)
+    except Exception:
+      pass
+    ret.buttonEvents = button_events
 
     return ret
 

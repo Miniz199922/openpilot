@@ -31,15 +31,6 @@ class CarInterface(CarInterfaceBase):
 
     # radar parsing needs some work, see https://github.com/commaai/openpilot/issues/26842
     ret.radarUnavailable = True # Bus.radar not in DBC[candidate][Bus.radar]
-    if candidate not in CUSW_CARS:
-      # Separate comma's set speed from the car's PCM set speed so CarController
-      # can adjust stock ACC to track the model's target speed.
-      try:
-        from openpilot.common.params import Params
-        ret.openpilotLongitudinalControl = bool(Params().get_bool("AlphaLongitudinalEnabled"))
-      except Exception:
-        ret.openpilotLongitudinalControl = False
-      ret.pcmCruise = False
     ret.steerActuatorDelay = 0.1
     ret.steerLimitTimer = 0.4
 
@@ -105,5 +96,15 @@ class CarInterface(CarInterfaceBase):
     ret.centerToFront = ret.wheelbase * 0.44
     if (0x62cc033 if candidate in CUSW_CARS else 0x2d0) in fingerprint[0]:
       ret.flags |= ChryslerFlags.HAS_BSM.value
+
+    # Comma long. Planner owns the speed, path looks like chill mode.
+    # When long is off, match 1.0: pcmCruise False so the set-speed tracking owns the speed.
+    ret.alphaLongitudinalAvailable = True
+    if _jve_bool("AlphaLongitudinalEnabled"):
+      ret.openpilotLongitudinalControl = True
+      ret.pcmCruise = True
+    else:
+      ret.openpilotLongitudinalControl = False
+      ret.pcmCruise = False
 
     return ret
