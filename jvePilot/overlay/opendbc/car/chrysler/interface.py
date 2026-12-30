@@ -66,11 +66,18 @@ class CarInterface(CarInterfaceBase):
     # Chrysler. Beta stayed on torque unless jvePilot.settings.steer.pid was on.
     if candidate in (CAR.CHRYSLER_PACIFICA_2018, CAR.CHRYSLER_PACIFICA_2018_HYBRID, CAR.CHRYSLER_PACIFICA_2019_HYBRID,
                      CAR.CHRYSLER_PACIFICA_2020, CAR.DODGE_DURANGO):
+      # Pacifica only: a little more delay + softer torque so bumps don't start a sustained wheel wobble.
+      # Jeep is left alone (it's already perfect).
+      ret.steerActuatorDelay = 0.15
       if _jve_bool("jvePilot.settings.steer.pid"):
         ret.lateralTuning.init('pid')
         ret.lateralTuning.pid.kpBP, ret.lateralTuning.pid.kiBP = [[9., 20.], [9., 20.]]
         ret.lateralTuning.pid.kpV, ret.lateralTuning.pid.kiV = [[0.15, 0.30], [0.03, 0.05]]
         ret.lateralTuning.pid.kf = 0.00006
+      else:
+        # Soften the default torque a touch at low speed without changing the overall character.
+        ret.lateralTuning.torque.kp = 0.85
+        ret.lateralTuning.torque.ki = 0.25
 
     # Jeep
     elif candidate == CAR.JEEP_CHEROKEE_5TH_GEN:
