@@ -42,6 +42,10 @@ class LatControlTorque(LatControl):
   def __init__(self, CP, CI, dt):
     super().__init__(CP, CI, dt)
     self.chrysler = CP.brand == "chrysler"
+    # Pacifica racks ping-pong after a small wheel correction around 25-35 mph.
+    # Jeep is fine with the stock Chrysler floor, so only Pacifica gets the higher one.
+    fp = str(getattr(CP, "carFingerprint", "") or "")
+    self.pacifica = "PACIFICA" in fp
     self.torque_params = CP.lateralTuning.torque.as_builder()
     self.torque_from_lateral_accel = CI.torque_from_lateral_accel()
     self.lateral_accel_from_torque = CI.lateral_accel_from_torque()
@@ -105,7 +109,10 @@ class LatControlTorque(LatControl):
       # Jeep, Pacifica, Durango, and Ram. Under 39 mph, use at least the 25 mph
       # gain. The old floor of 11 mph (gain ~11) still swung past center.
       if self.chrysler and CS.vEgo < CHRYSLER_STOCK_SPEED:
-        pid_speed = max(CS.vEgo, CHRYSLER_LOW_SPEED)
+        # Pacifica: floor at ~34 mph so the gain stays lower in the wobble range.
+        # Jeep keeps the original 25 mph floor.
+        floor = 15.0 if self.pacifica else CHRYSLER_LOW_SPEED
+        pid_speed = max(CS.vEgo, floor)
       else:
         pid_speed = CS.vEgo
       output_lataccel = self.pid.update(pid_log.error, speed=pid_speed, feedforward=ff, freeze_integrator=freeze_integrator)
