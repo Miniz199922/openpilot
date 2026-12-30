@@ -6,6 +6,8 @@ Basically it's jvePilot moved up to openpilot 1.0 with a bunch of extra stuff th
 
 It works on a **comma 3X** and a **comma 4**. Got an original comma 3? This won't run on it, so grab [jvePilot-beta](https://github.com/Miniz199922/openpilot-jve/tree/jvePilot-beta) instead.
 
+Install link: https://bit.ly/jvepilot1
+
 [How to install](APPLY.md)
 
 ## Where the settings are

@@ -2,7 +2,9 @@
 
 On your comma, pick custom software and put in this link:
 
-https://installer.comma.ai/Miniz199922/jvePilot-1.0
+https://bit.ly/jvepilot1
+
+(or the long one if that doesn't work: https://installer.comma.ai/Miniz199922/jvePilot-1.0)
 
 The first time it starts up takes longer than usual. That's normal, just let it finish. After that it boots like normal.
 
