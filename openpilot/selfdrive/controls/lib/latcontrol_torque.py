@@ -108,11 +108,13 @@ class LatControlTorque(LatControl):
       freeze_integrator = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
       # Jeep, Pacifica, Durango, and Ram. Under 39 mph, use at least the 25 mph
       # gain. The old floor of 11 mph (gain ~11) still swung past center.
-      if self.chrysler and CS.vEgo < CHRYSLER_STOCK_SPEED:
-        # Pacifica: floor at ~34 mph so the gain stays lower in the wobble range.
+      if self.pacifica and CS.vEgo < 25.0:
+        # Pacifica ping-pongs at 20-35 mph even with the 34 mph floor.
+        # Hold highway gain up to ~56 mph so a nudge settles.
+        pid_speed = max(CS.vEgo, 25.0)
+      elif self.chrysler and CS.vEgo < CHRYSLER_STOCK_SPEED:
         # Jeep keeps the original 25 mph floor.
-        floor = 15.0 if self.pacifica else CHRYSLER_LOW_SPEED
-        pid_speed = max(CS.vEgo, floor)
+        pid_speed = max(CS.vEgo, CHRYSLER_LOW_SPEED)
       else:
         pid_speed = CS.vEgo
       output_lataccel = self.pid.update(pid_log.error, speed=pid_speed, feedforward=ff, freeze_integrator=freeze_integrator)
