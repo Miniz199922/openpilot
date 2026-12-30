@@ -262,6 +262,45 @@ class CarController(CarControllerBase):
     # without a set speed. Same idea as the Jeep, which has no 39 block.
     wp_active = lat or (not self._lkas_disabled and self._pacifica_under_39(CS) and self._has_white_panda() and self._calibration_done() and not relax)
 
+    # Comma long: planner owns the speed when the switch is on.
+    long_on = False
+    try:
+      long_on = bool(Params().get_bool("AlphaLongitudinalEnabled"))
+    except Exception:
+      long_on = False
+    if long_on and getattr(CS, "das_3", None) and getattr(CS, "long_enabled", False):
+      try:
+        a_target = float(CC.actuators.accel) if CC.longActive else 0.0
+        stopping = CC.actuators.longControlState == 2 if CC.longActive else False
+        stopped = CS.out.standstill or CS.out.vEgo < 0.5
+        stop_req = stopping or (stopped and a_target < 0.5)
+        go_req = stopped and not stop_req
+        v_ego = float(CS.out.vEgo)
+        a_ego = float(CS.out.aEgo)
+        if stop_req:
+          if stopped and CS.out.vEgo < 0.15:
+            brake = -0.9 if self.frame % 100 < 50 else -0.895
+            torque = None
+            torque_req = False
+          else:
+            brake = min(-2.0, a_target) if stopped else a_target
+            torque = None
+            torque_req = False
+        elif go_req or a_target > 0.05:
+          brake = None
+          torque = max(0.0, min(1.0, a_target * 0.4))
+          torque_req = True
+        else:
+          brake = None
+          torque = None
+          torque_req = False
+        can_sends.append(chryslercan.das_3_command(
+          self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
+          stop_req, brake if brake is None or -3.5 <= brake <= 0 else max(-3.5, min(0, brake)),
+          brake is not None, CS.das_3))
+      except Exception:
+        pass
+
     # cruise buttons. Not gated on calibration, so ACC still comes on at start.
     if CS.button_counter != self.last_button_counter:
       self.last_button_counter = CS.button_counter

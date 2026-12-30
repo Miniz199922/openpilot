@@ -99,6 +99,34 @@ class CarState(CarStateBase):
     ret.cruiseState.speed = cp_cruise.vl["DAS_4"]["ACC_SET_SPEED_KPH"] * CV.KPH_TO_MS
     ret.cruiseState.nonAdaptive = cp_cruise.vl["DAS_4"]["ACC_STATE"] in (1, 2)  # 1 NormalCCOn and 2 NormalCCSet
     ret.cruiseState.standstill = cp_cruise.vl["DAS_3"]["ACC_STANDSTILL"] == 1
+
+    # Comma long: any set button with ACC off engages when the switch is on.
+    try:
+      long_on = bool(Params().get_bool("AlphaLongitudinalEnabled"))
+    except Exception:
+      long_on = False
+    if long_on:
+      try:
+        acc_off = cp_cruise.vl["DAS_4"]["ACC_STATE"] == 0
+        set_pressed = (cp.vl["CRUISE_BUTTONS"]["ACC_Resume"] == 1 or
+                       cp.vl["CRUISE_BUTTONS"]["ACC_Accel"] == 1 or
+                       cp.vl["CRUISE_BUTTONS"]["ACC_Decel"] == 1)
+      except Exception:
+        acc_off = False
+        set_pressed = False
+      if acc_off and set_pressed and not getattr(self, "_prev_set", False):
+        in_drive = ret.gearShifter not in (
+          structs.CarState.GearShifter.park,
+          structs.CarState.GearShifter.reverse,
+          structs.CarState.GearShifter.neutral,
+        )
+        if in_drive and not ret.seatbeltUnlatched:
+          self.long_enabled = True
+          ret.buttonEnable = True
+      self._prev_set = set_pressed
+    else:
+      self.long_enabled = False
+
     # jve brake hold. Same idea as feature/brake-hold. Steering does not use this.
     # This Jeep still shows about 0.1 mph when it is stopped, so the stock
     # standstill bit never turns on. Treat that as stopped.
