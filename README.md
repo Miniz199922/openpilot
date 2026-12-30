@@ -3,21 +3,21 @@
 <h1>A fork of jvePilot</h1>
 
 <p>
-  <b>Updated to the latest openpilot 1.0, with some extras.</b>
+  <b>jvePilot on openpilot 1.0, with a bunch of extra stuff.</b>
   <br>
-  This is a fork of <a href="https://github.com/j-vanetten/openpilot">jvePilot</a> by j-vanetten. The Chrysler and Jeep work started there. Credit for jvePilot goes to the original developer. This is not the original project.
+  This is a fork of <a href="https://github.com/j-vanetten/openpilot">jvePilot</a> by j-vanetten. All the Chrysler and Jeep stuff started with him, so credit for jvePilot goes to him. This isn't the original project.
   <br>
-  White Panda support. Jeep Grand Cherokee, Pacifica, and Ram. City steering on the Grand Cherokee. Stock ACC for speed.
+  For Jeep Grand Cherokee, Pacifica, and Ram. White Panda support, always-on steering, brake hold, street names, speed limits, and optional Long mode where the comma handles the speed.
   <br>
-  comma 3X and comma four. The original comma 3 uses <a href="https://github.com/Miniz199922/openpilot-jve/tree/jvePilot-beta">jvePilot-beta</a>.
+  Works on comma 3X and comma 4. Original comma 3? Use <a href="https://github.com/Miniz199922/openpilot-jve/tree/jvePilot-beta">jvePilot-beta</a>.
 </p>
 
 <p>
-  <a href="jvePilot/README.md">What this branch does</a>
+  <a href="jvePilot/README.md">What this does</a>
   <span> · </span>
-  <a href="jvePilot/APPLY.md">Install</a>
+  <a href="jvePilot/APPLY.md">How to install</a>
   <span> · </span>
-  <a href="RELEASES.md">Release notes</a>
+  <a href="RELEASES.md">What's new</a>
 </p>
 
 </div>
