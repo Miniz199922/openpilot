@@ -108,6 +108,7 @@ class CarController(CarControllerBase):
     self._curve_tap_frame = -1000
     self._prev_up = False
     self._prev_down = False
+    self._acc_off_sent = False
     self._lkas_params = None
     self._lkas_disabled = False
     self._lkas_button_prev = False
@@ -257,6 +258,8 @@ class CarController(CarControllerBase):
         self._long_on = bool(Params().get_bool("AlphaLongitudinalEnabled"))
         if self._long_on:
           self.auto_enable_acc = False
+        else:
+          self._acc_off_sent = False
     except Exception:
       pass
     self._track_set_buttons(CS)
@@ -396,11 +399,12 @@ class CarController(CarControllerBase):
     if (self.frame - self.last_button_frame) * DT_CTRL > 0.05:
       das_bus = 2 if self.CP.carFingerprint in RAM_CARS else 0
 
-      # Long on: the comma owns the speed. Cancel ACC if it is still on.
+      # Long on: the comma owns the speed. Press the ACC button once to turn it off.
       if self._long_on:
-        if CS.out.cruiseState.available or CS.out.cruiseState.enabled:
+        if (CS.out.cruiseState.available or CS.out.cruiseState.enabled) and not self._acc_off_sent:
           self.last_button_frame = self.frame
-          can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
+          self._acc_off_sent = True
+          can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, acc_on=True))
       elif self._lkas_disabled and (CS.out.cruiseState.available or CS.out.cruiseState.enabled):
         self.last_button_frame = self.frame
         can_sends.append(chryslercan.create_cruise_buttons(self.packer, CS.button_counter + 1, das_bus, cancel=True))
