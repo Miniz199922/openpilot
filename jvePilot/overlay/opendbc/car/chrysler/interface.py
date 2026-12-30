@@ -98,10 +98,13 @@ class CarInterface(CarInterfaceBase):
       ret.flags |= ChryslerFlags.HAS_BSM.value
 
     # Comma long. Planner owns the speed, path looks like chill mode.
-    # pcmCruise stays True so the rising edge of Set engages, same as the beta.
+    # When long is off, match 1.0: pcmCruise False so the set-speed tracking owns the speed.
     ret.alphaLongitudinalAvailable = True
     if _jve_bool("AlphaLongitudinalEnabled"):
       ret.openpilotLongitudinalControl = True
       ret.pcmCruise = True
+    else:
+      ret.openpilotLongitudinalControl = False
+      ret.pcmCruise = False
 
     return ret
