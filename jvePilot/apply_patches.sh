@@ -7,6 +7,8 @@ DEST=opendbc_repo/opendbc/car/chrysler
 if [ -d "$OVER" ] && [ -d "$DEST" ]; then
   cp -f "$OVER/carcontroller.py" "$DEST/carcontroller.py"
   cp -f "$OVER/chryslercan.py" "$DEST/chryslercan.py"
+  cp -f "$OVER/carcontroller_acc.py" "$DEST/carcontroller_acc.py"
+  cp -f "$OVER/carstate_acc.py" "$DEST/carstate_acc.py"
   cp -f "$OVER/interface.py" "$DEST/interface.py"
 fi
 

@@ -416,7 +416,8 @@ class AugmentedRoadView(CameraView):
   def _switch_stream_if_needed(self, sm):
     if self._rev_on and self._in_reverse(sm) and DRIVER_CAM in self.available_streams:
       target = DRIVER_CAM
-    elif sm['carParams'].openpilotLongitudinalControl and WIDE_CAM in self.available_streams:
+    elif sm['carParams'].openpilotLongitudinalControl and not (sm['carParams'].brand == 'chrysler' and not sm['carParams'].pcmCruise) \
+        and WIDE_CAM in self.available_streams:
       v_ego = sm['carState'].vEgo
       if v_ego < WIDE_CAM_MAX_SPEED:
         target = WIDE_CAM

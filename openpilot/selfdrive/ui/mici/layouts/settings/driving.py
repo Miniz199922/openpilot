@@ -71,7 +71,7 @@ class DrivingLayoutMici(NavScroller):
     self._initial_cruise_speed.refresh()
 
     if ui_state.CP is not None:
-      self._personality_toggle.set_visible(ui_state.has_longitudinal_control)
+      self._personality_toggle.set_visible(ui_state.has_longitudinal_control or (ui_state.CP.brand == 'chrysler' and bool(ui_state.CP.openpilotLongitudinalControl)))
 
     # Refresh toggles from params to mirror external changes
     for key, item in self._refresh_toggles:
