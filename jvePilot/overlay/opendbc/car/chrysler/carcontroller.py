@@ -277,9 +277,9 @@ class CarController(CarControllerBase):
           base_torque = force * 0.4
         t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
         if stop_req:
-          # Stock ACC holds with zero request once fully stopped.
+          # Firm hold once fully stopped. Zero request lets the Jeep roll.
           if stopped and CS.out.vEgo < 0.1:
-            brake = None
+            brake = -2.0
             torque = None
             torque_req = False
           else:
