@@ -31,7 +31,7 @@ DESCRIPTIONS = {
     "<b>WARNING: openpilot longitudinal control is in alpha for this car and may disable Automatic Emergency Braking (AEB).</b><br><br>" +
     "On this car, openpilot defaults to the car's built-in ACC instead of openpilot's longitudinal control. " +
     "Enable this to switch to openpilot longitudinal control. " +
-    "Changing this setting will restart openpilot if the car is powered on."
+    "Only available in park. Changing this setting will restart openpilot if the car is powered on."
   ),
 }
 
@@ -123,7 +123,7 @@ class DeveloperLayout(Widget):
       description=lambda: tr(DESCRIPTIONS["alpha_longitudinal"]),
       initial_state=self._params.get_bool("AlphaLongitudinalEnabled"),
       callback=self._on_alpha_long_enabled,
-      enabled=lambda: not ui_state.engaged,
+      enabled=lambda: not ui_state.engaged and self._in_park(),
     )
 
     self._ui_debug_toggle = toggle_item(
@@ -322,7 +322,20 @@ class DeveloperLayout(Widget):
     self._params.put_bool("LongitudinalManeuverMode", False, block=True)
     self._long_maneuver_toggle.action_item.set_state(False)
 
+  def _in_park(self) -> bool:
+    try:
+      gear = ui_state.sm["carState"].gearShifter
+      raw = getattr(gear, "raw", gear)
+      if int(raw) == 1:
+        return True
+      return str(gear).rsplit(".", 1)[-1].lower() == "park"
+    except Exception:
+      return False
+
   def _on_alpha_long_enabled(self, state: bool):
+    if state and not self._in_park():
+      self._alpha_long_toggle.action_item.set_state(False)
+      return
     if state:
       def confirm_callback(result: DialogResult):
         if result == DialogResult.CONFIRM:
