@@ -334,9 +334,21 @@ class CarController(CarControllerBase):
         except Exception:
           base_torque = force * 0.4
         t_max = max(200.0, float(getattr(CS, "torqMax", 400)))
+        # The Jeep lets go about 2 s after a stop while the standstill flag is on.
+        # One second after stopping, hold like chill mode: flag off, brake only.
+        jeep_hold = False
+        if self.CP.carFingerprint in (CAR.JEEP_GRAND_CHEROKEE, CAR.JEEP_GRAND_CHEROKEE_2019):
+          if self.frame - getattr(self, "_hold_frame", -10) > 1 or not (stop_req and stopped):
+            self._hold_frames = 0
+          self._hold_frame = self.frame
+          if stop_req and stopped and (v_ego < 0.15 or self._hold_frames >= 100):
+            self._hold_frames += 1
+          else:
+            self._hold_frames = 0
+          jeep_hold = self._hold_frames >= 100
         if stop_req:
           # Firm hold once fully stopped. Zero request lets the Jeep roll.
-          if stopped and CS.out.vEgo < 0.15:
+          if stopped and (CS.out.vEgo < 0.15 or jeep_hold):
             # Tiny jiggle so the request changes but the car does not roll.
             brake = -0.9 if self.frame % 100 < 50 else -0.895
             torque = None
@@ -390,8 +402,8 @@ class CarController(CarControllerBase):
             pass
           can_sends.append(chryslercan.das_3_command(
             self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
-            stop_req, brake if brake is None or -3.5 <= brake <= 0 else max(-3.5, min(0, brake)),
-            brake is not None, CS.das_3))
+            stop_req and not jeep_hold, brake if brake is None or -3.5 <= brake <= 0 else max(-3.5, min(0, brake)),
+            brake is not None and not jeep_hold, CS.das_3))
       except Exception:
         pass
 

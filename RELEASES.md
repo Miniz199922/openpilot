@@ -1,9 +1,10 @@
 jvePilot 1.0
 ============
-* Fixed steering not coming on in Long without pressing set.
+* Long: new brake hold on the Jeep to stop it inching up after a stop.
 
 Earlier
 =======
+* Fixed steering not coming on in Long without pressing set.
 * Pacifica: steering changes to stop the wobble under 45 mph.
 * comma 4: green LKAS and ACC icons.
 * Fixed the LKAS fault when shifting into park on older steering systems.
