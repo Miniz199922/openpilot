@@ -87,6 +87,10 @@ class LatControlTorque(LatControl):
     expected_lateral_accel = future_desired_lateral_accel if city else self.lat_accel_request_buffer[-delay_frames]
     setpoint = expected_lateral_accel
     error = setpoint - measurement
+    # Pacifica: ignore small errors under 45 mph so a bump does not start a wobble.
+    # Real turns create a much bigger error, so path following is unchanged.
+    if self.pacifica and CS.vEgo < 20.0 and abs(error) < 0.2:
+      error = 0.0
 
     lookahead_idx = int(np.clip(-delay_frames + self.lookahead_frames, -self.lat_accel_request_buffer_len+1, -2))
     raw_lateral_jerk = (self.lat_accel_request_buffer[lookahead_idx+1] - self.lat_accel_request_buffer[lookahead_idx-1]) / (2 * self.dt)
