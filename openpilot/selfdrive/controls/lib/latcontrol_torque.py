@@ -82,7 +82,8 @@ class LatControlTorque(LatControl):
     delay_frames = int(np.clip(lat_delay / self.dt + 1, 1, self.lat_accel_request_buffer_len))
     # City, under 45 mph. The 0.2 s delay was still steering the old bend
     # after the turn ended. Highway keeps the delay.
-    city = self.chrysler and CS.vEgo < 20.0
+    # Pacifica: the city path oscillates below 45 mph. Use the highway path.
+    city = self.chrysler and not self.pacifica and CS.vEgo < 20.0
     expected_lateral_accel = future_desired_lateral_accel if city else self.lat_accel_request_buffer[-delay_frames]
     setpoint = expected_lateral_accel
     error = setpoint - measurement
