@@ -52,12 +52,30 @@ def start_county_download() -> None:
   threading.Thread(target=_run, name="county_download", daemon=True).start()
 
 
+def _start_with_area(name: str, south: float, north: float, west: float, east: float) -> None:
+  """Resume a download using the exact bounds that were saved. No new GPS needed."""
+  global _running, _button, _detail
+  with _lock:
+    if _running:
+      return
+    _running = True
+    _button = "Resuming"
+    _detail = f"Continuing {name}."
+  threading.Thread(target=_run_area, args=(name, south, north, west, east), name="county_resume", daemon=True).start()
+
+
 def resume_if_partial() -> None:
-  """Keep going after a reboot if a download was left unfinished."""
+  """Keep going after a reboot or update if a download was left unfinished.
+  Uses the exact area that was being downloaded, not a new GPS calculation."""
   try:
-    from openpilot.selfdrive.navigation.street_cache import has_progress
+    from openpilot.selfdrive.navigation.street_cache import has_progress, saved_area
     if has_progress():
-      start_county_download()
+      area = saved_area()
+      if area is not None:
+        # Start with the saved bounds so it continues the same download
+        _start_with_area(*area)
+      else:
+        start_county_download()
   except Exception:
     pass
 
@@ -211,11 +229,31 @@ def _save_public_map(south: float, north: float, west: float, east: float, name:
   def progress(done: int, total: int) -> None:
     _set("Saving public", f"Saving {name}. {done} of {total}.")
 
-  saved = download_area(south, north, west, east, progress)
+  saved = download_area(south, north, west, east, progress, name)
   if saved <= 0:
     return False
   _set("Saved", f"Saved {name}, including local streets. Turn on Street names. The names stay with no signal.")
   return True
+
+
+def _run_area(name: str, south: float, north: float, west: float, east: float) -> None:
+  """Continue a download with saved bounds. Used after reboot or update."""
+  global _running
+  try:
+    from openpilot.selfdrive.navigation.street_cache import download_area
+    _set("Saving public", f"Continuing {name}.")
+    def progress(done: int, total: int) -> None:
+      _set("Saving public", f"Continuing {name}. {done} of {total}.")
+    saved = download_area(south, north, west, east, progress, name)
+    if saved <= 0:
+      _set("Failed", "Could not continue the download. Press the button to start over.")
+      return
+    _set("Saved", f"Saved {name}, including local streets. Turn on Street names. The names stay with no signal.")
+  except Exception:
+    _set("Failed", "The download did not finish. Check the internet and try again.")
+  finally:
+    with _lock:
+      _running = False
 
 
 def _run() -> None:

@@ -1,5 +1,6 @@
 jvePilot 1.0
 ============
+* Street names: download now resumes after an update or reboot instead of starting over.
 * Long: speed on the comma now matches the dash.
 
 Earlier
