@@ -209,29 +209,46 @@ def _same_area(saved, south: float, north: float, west: float, east: float) -> b
   )
 
 
-def _load_progress(south: float, north: float, west: float, east: float):
+def _load_progress(south: float = None, north: float = None, west: float = None, east: float = None):
+  """Load progress. If bounds are given, only return if the area matches.
+  If no bounds are given, return the saved area so a resume can continue it."""
   path = progress_path()
   if not path.exists():
     return None
   try:
     saved = np.load(path, allow_pickle=True)
-    if not _same_area(saved, south, north, west, east):
-      return None
     if int(saved["order"]) != 4:
       return None
+    if south is not None and not _same_area(saved, south, north, west, east):
+      return None
     speeds = saved["speeds"].tolist() if "speeds" in saved.files else [0] * len(saved["names"])
+    name = str(saved["name"]) if "name" in saved.files else ""
     return (
       saved["starts"].tolist(),
       saved["ends"].tolist(),
-      [str(name) for name in saved["names"]],
+      [str(n) for n in saved["names"]],
       [int(speed) for speed in speeds],
       int(saved["done"]),
+      float(saved["south"]),
+      float(saved["north"]),
+      float(saved["west"]),
+      float(saved["east"]),
+      name,
     )
   except Exception:
     return None
 
 
-def _save_progress(starts, ends, names, speeds, done: int, south: float, north: float, west: float, east: float) -> None:
+def saved_area() -> tuple | None:
+  """Return (name, south, north, west, east) from an unfinished download, or None."""
+  loaded = _load_progress()
+  if loaded is None:
+    return None
+  _, _, _, _, _, south, north, west, east, name = loaded
+  return name or "saved area", south, north, west, east
+
+
+def _save_progress(starts, ends, names, speeds, done: int, south: float, north: float, west: float, east: float, name: str = "") -> None:
   if not names:
     return
   np.savez_compressed(
@@ -245,6 +262,7 @@ def _save_progress(starts, ends, names, speeds, done: int, south: float, north: 
     north=np.float64(north),
     west=np.float64(west),
     east=np.float64(east),
+    name=np.asarray(name),
     order=np.int32(4),
   )
   np.savez_compressed(
@@ -256,7 +274,7 @@ def _save_progress(starts, ends, names, speeds, done: int, south: float, north: 
   )
 
 
-def download_area(south: float, north: float, west: float, east: float, on_progress) -> int:
+def download_area(south: float, north: float, west: float, east: float, on_progress, area_name: str = "") -> int:
   """Save named streets in the box. Returns how many street pieces were saved."""
   starts: list[tuple[float, float]] = []
   ends: list[tuple[float, float]] = []
@@ -267,7 +285,7 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
   done = 0
   loaded = _load_progress(south, north, west, east)
   if loaded is not None:
-    starts, ends, names, speeds, done = loaded
+    starts, ends, names, speeds, done, _, _, _, _, _ = loaded
   for index, box in enumerate(boxes, start=1):
     on_progress(index, len(boxes))
     if index <= done:
@@ -293,10 +311,10 @@ def download_area(south: float, north: float, west: float, east: float, on_progr
         if len(names) >= MAX_PIECES:
           break
     if len(names) >= MAX_PIECES:
-      _save_progress(starts, ends, names, speeds, index, south, north, west, east)
+      _save_progress(starts, ends, names, speeds, index, south, north, west, east, area_name)
       break
     if index % SAVE_EVERY == 0 or index == len(boxes):
-      _save_progress(starts, ends, names, speeds, index, south, north, west, east)
+      _save_progress(starts, ends, names, speeds, index, south, north, west, east, area_name)
     time.sleep(0.2)
   if not names:
     return 0
