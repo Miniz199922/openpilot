@@ -1,11 +1,10 @@
 jvePilot 1.0
 ============
 * Street names: download now resumes after an update or reboot instead of starting over.
-* Long: speed on the comma now matches the dash.
+* Long: new brake hold on the Jeep to stop it inching up after a stop.
 
 Earlier
 =======
-* Long: new brake hold on the Jeep to stop it inching up after a stop.
 * Fixed steering not coming on in Long without pressing set.
 * Pacifica: steering changes to stop the wobble under 45 mph.
 * comma 4: green LKAS and ACC icons.
