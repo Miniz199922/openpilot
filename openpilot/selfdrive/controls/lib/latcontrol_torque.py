@@ -47,6 +47,9 @@ class LatControlTorque(LatControl):
     fp = str(getattr(CP, "carFingerprint", "") or "")
     self.pacifica = "PACIFICA" in fp
     self.torque_params = CP.lateralTuning.torque.as_builder()
+    # Beta low-speed curvature boost. Pacifica only, to match the old controller.
+    self.low_speed_x = [0, 10, 20, 30]
+    self.low_speed_y = [15, 13, 10, 5]
     self.torque_from_lateral_accel = CI.torque_from_lateral_accel()
     self.lateral_accel_from_torque = CI.lateral_accel_from_torque()
     self.pid = PIDController([INTERP_SPEEDS, KP_INTERP], KI, rate=1/self.dt)
@@ -70,6 +73,9 @@ class LatControlTorque(LatControl):
   def update(self, active, CS, VM, params, steer_limited_by_safety, desired_curvature, curvature_limited, lat_delay):
     pid_log = log.ControlsState.LateralTorqueState.new_message()
     pid_log.version = VERSION
+    # Pacifica: use the beta control law. No delay, low-speed curvature boost.
+    if self.pacifica:
+      return self._update_beta(active, CS, VM, params, steer_limited_by_safety, desired_curvature, curvature_limited, pid_log)
     measured_curvature = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
     measurement = measured_curvature * CS.vEgo ** 2
     future_desired_lateral_accel = desired_curvature * CS.vEgo ** 2
@@ -128,4 +134,36 @@ class LatControlTorque(LatControl):
       pid_log.saturated = bool(self._check_saturation(self.steer_max - abs(output_torque) < 1e-3, CS, steer_limited_by_safety, curvature_limited))
 
     # TODO left is positive in this convention
+    return -output_torque, 0.0, pid_log
+
+  def _update_beta(self, active, CS, VM, params, steer_limited_by_safety, desired_curvature, curvature_limited, pid_log):
+    """Beta lateral controller. No delay buffer, low-speed curvature boost."""
+    if not active:
+      return 0.0, 0.0, pid_log
+    actual_curvature = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
+    roll_compensation = params.roll * ACCELERATION_DUE_TO_GRAVITY
+    curvature_deadzone = abs(VM.calc_curvature(math.radians(self.steering_angle_deadzone_deg), CS.vEgo, 0.0))
+    desired_lateral_accel = desired_curvature * CS.vEgo ** 2
+    actual_lateral_accel = actual_curvature * CS.vEgo ** 2
+    lateral_accel_deadzone = curvature_deadzone * CS.vEgo ** 2
+    low_speed_factor = float(np.interp(CS.vEgo, self.low_speed_x, self.low_speed_y)) ** 2
+    setpoint = desired_lateral_accel + low_speed_factor * desired_curvature
+    measurement = actual_lateral_accel + low_speed_factor * actual_curvature
+    gravity_adjusted = desired_lateral_accel - roll_compensation
+    torque_from_setpoint = self.torque_from_lateral_accel(setpoint, self.torque_params)
+    torque_from_measurement = self.torque_from_lateral_accel(measurement, self.torque_params)
+    pid_log.error = float(torque_from_setpoint - torque_from_measurement)
+    ff = self.torque_from_lateral_accel(gravity_adjusted, self.torque_params)
+    ff += get_friction(desired_lateral_accel - actual_lateral_accel, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
+    freeze = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
+    output_torque = self.pid.update(pid_log.error, speed=CS.vEgo, feedforward=ff, freeze_integrator=freeze)
+    pid_log.active = True
+    pid_log.p = float(self.pid.p)
+    pid_log.i = float(self.pid.i)
+    pid_log.d = float(self.pid.d)
+    pid_log.f = float(self.pid.f)
+    pid_log.output = float(-output_torque)
+    pid_log.actualLateralAccel = float(actual_lateral_accel)
+    pid_log.desiredLateralAccel = float(desired_lateral_accel)
+    pid_log.saturated = bool(self._check_saturation(self.steer_max - abs(output_torque) < 1e-3, CS, steer_limited_by_safety, curvature_limited))
     return -output_torque, 0.0, pid_log
