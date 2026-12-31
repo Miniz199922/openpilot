@@ -1,10 +1,13 @@
 jvePilot 1.0
 ============
-* Fixed the LKAS fault when shifting into park on older steering systems.
-* Brought back the cruise fixes for when Long is off. ACC won't go past your set speed.
+* Fixed steering not coming on in Long without pressing set.
 
 Earlier
 =======
+* Pacifica: steering changes to stop the wobble under 45 mph.
+* comma 4: green LKAS and ACC icons.
+* Fixed the LKAS fault when shifting into park on older steering systems.
+* Brought back the cruise fixes for when Long is off. ACC won't go past your set speed.
 * Long stays on after a reboot.
 * comma 4 now has all the extra settings in Developer.
 * Optional Long mode. Turn the car off to switch it, leave ACC off, and just hit set.
