@@ -1,5 +1,6 @@
 jvePilot 1.0
 ============
+* Pacifica: use stock steering settings like the beta.
 * Street names: download now resumes after an update or reboot instead of starting over.
 * Long: new brake hold on the Jeep to stop it inching up after a stop.
 

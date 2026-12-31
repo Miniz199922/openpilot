@@ -82,8 +82,7 @@ class LatControlTorque(LatControl):
     delay_frames = int(np.clip(lat_delay / self.dt + 1, 1, self.lat_accel_request_buffer_len))
     # City, under 45 mph. The 0.2 s delay was still steering the old bend
     # after the turn ended. Highway keeps the delay.
-    # Pacifica: the city path oscillates below 45 mph. Use the highway path.
-    city = self.chrysler and not self.pacifica and CS.vEgo < 20.0
+    city = self.chrysler and CS.vEgo < 20.0
     expected_lateral_accel = future_desired_lateral_accel if city else self.lat_accel_request_buffer[-delay_frames]
     setpoint = expected_lateral_accel
     error = setpoint - measurement
@@ -109,11 +108,7 @@ class LatControlTorque(LatControl):
       freeze_integrator = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
       # Jeep, Pacifica, Durango, and Ram. Under 39 mph, use at least the 25 mph
       # gain. The old floor of 11 mph (gain ~11) still swung past center.
-      if self.pacifica and CS.vEgo < 25.0:
-        # Pacifica ping-pongs at 20-35 mph even with the 34 mph floor.
-        # Hold highway gain up to ~56 mph so a nudge settles.
-        pid_speed = max(CS.vEgo, 25.0)
-      elif self.chrysler and CS.vEgo < CHRYSLER_STOCK_SPEED:
+      if self.chrysler and CS.vEgo < CHRYSLER_STOCK_SPEED:
         # Jeep keeps the original 25 mph floor.
         pid_speed = max(CS.vEgo, CHRYSLER_LOW_SPEED)
       else:
