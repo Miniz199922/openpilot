@@ -143,17 +143,21 @@ class LatControlTorque(LatControl):
   def _update_beta(self, active, CS, VM, params, steer_limited_by_safety, desired_curvature, curvature_limited, pid_log):
     """Beta lateral controller. No delay buffer, low-speed curvature boost."""
     if not active:
+      if hasattr(self, "_pac_out"):
+        self._pac_out.x = 0.0
+      if hasattr(self, "_pid_beta"):
+        self._pid_beta.reset()
       return 0.0, 0.0, pid_log
     actual_curvature = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
-    # Deadzone on straight roads. A light tug should not start a correction.
-    if abs(desired_curvature) < 0.0005 and abs(CS.steeringAngleDeg - params.angleOffsetDeg) < 2.5:
-      actual_curvature = desired_curvature
     roll_compensation = params.roll * ACCELERATION_DUE_TO_GRAVITY
     curvature_deadzone = abs(VM.calc_curvature(math.radians(self.steering_angle_deadzone_deg), CS.vEgo, 0.0))
     desired_lateral_accel = desired_curvature * CS.vEgo ** 2
     actual_lateral_accel = actual_curvature * CS.vEgo ** 2
     lateral_accel_deadzone = curvature_deadzone * CS.vEgo ** 2
     low_speed_factor = float(np.interp(CS.vEgo, self.low_speed_x, self.low_speed_y)) ** 2
+    # The new model curvature is noisier than the beta model. Full boost
+    # turns that noise into a tug the Pacifica rack answers with a wobble.
+    low_speed_factor *= float(np.interp(CS.vEgo, [7.0, 12.0, 18.0], [1.0, 0.45, 0.35]))
     setpoint = desired_lateral_accel + low_speed_factor * desired_curvature
     measurement = actual_lateral_accel + low_speed_factor * actual_curvature
     gravity_adjusted = desired_lateral_accel - roll_compensation
@@ -163,13 +167,22 @@ class LatControlTorque(LatControl):
     torque_from_measurement = measurement / factor
     pid_log.error = float(torque_from_setpoint - torque_from_measurement)
     ff = gravity_adjusted / factor
-    ff += get_friction(desired_lateral_accel - actual_lateral_accel, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
+    # Friction is a sign flip of about 0.14 torque. At 20-35 mph that is
+    # bigger than the P term for a light tug, so the rack hunts.
+    fric_scale = float(np.interp(CS.vEgo, [8.0, 12.0, 20.0], [1.0, 0.2, 0.35]))
+    ff += fric_scale * get_friction(desired_lateral_accel - actual_lateral_accel, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
     freeze = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
     # Use a beta-style PID with steer_max limits so ACC does not fault.
     if not hasattr(self, "_pid_beta"):
       from openpilot.common.pid import PIDController
       self._pid_beta = PIDController(1.0, 0.3, pos_limit=self.steer_max, neg_limit=-self.steer_max)
     output_torque = self._pid_beta.update(pid_log.error, speed=CS.vEgo, feedforward=ff, freeze_integrator=freeze)
+    # Oppose wheel speed in the band where a tug turns into a ~3 Hz wobble.
+    if 8.0 < CS.vEgo < 20.0:
+      output_torque -= float(np.clip(float(CS.steeringRateDeg) * 0.0016, -0.2, 0.2))
+    if not hasattr(self, "_pac_out"):
+      self._pac_out = FirstOrderFilter(0.0, 0.05, self.dt)
+    output_torque = float(np.clip(self._pac_out.update(output_torque), -self.steer_max, self.steer_max))
     pid_log.active = True
     pid_log.p = float(self._pid_beta.p)
     pid_log.i = float(self._pid_beta.i)
