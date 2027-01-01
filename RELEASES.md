@@ -1,6 +1,6 @@
 jvePilot 1.0
 ============
-* Pacifica: beta lateral controller with matching torque conversion.
+* Pacifica: same wobble damping from 20 mph up, not just at 27.
 * Pacifica: less friction and wheel-speed damping from 20-45 mph so a light tug does not wobble.
 * Removed long debug log.
 * Street names: download now resumes after an update or reboot instead of starting over.
