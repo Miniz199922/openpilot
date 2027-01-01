@@ -1,7 +1,7 @@
 jvePilot 1.0
 ============
 * Pacifica: beta lateral controller with matching torque conversion.
-* Pacifica: small deadzone on straight roads so a light tug does not start a wobble.
+* Pacifica: larger deadzone and lower gain in the 20-35 mph range to reduce wobble.
 * Removed long debug log.
 * Street names: download now resumes after an update or reboot instead of starting over.
 * Long: new brake hold on the Jeep to stop it inching up after a stop.
