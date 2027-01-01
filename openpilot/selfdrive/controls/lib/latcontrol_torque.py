@@ -25,6 +25,9 @@ KI = 0.15
 
 INTERP_SPEEDS = [1, 1.5, 2.0, 3.0, 5, 7.5, 10, 15, 30]
 KP_INTERP = [250, 120, 65, 30, 11.5, 5.5, 3.5, 2.0, KP]
+# Pacifica: lower low-speed gains so a bump does not start a wobble.
+# Beta used fixed kp=1.0. This keeps the current PID but caps the low end.
+KP_INTERP_PACIFICA = [30, 20, 15, 12, 8, 5, 3.5, 2.0, KP]
 
 LP_FILTER_CUTOFF_HZ = 1.2
 JERK_LOOKAHEAD_SECONDS = 0.19
@@ -52,7 +55,8 @@ class LatControlTorque(LatControl):
     self.low_speed_y = [15, 13, 10, 5]
     self.torque_from_lateral_accel = CI.torque_from_lateral_accel()
     self.lateral_accel_from_torque = CI.lateral_accel_from_torque()
-    self.pid = PIDController([INTERP_SPEEDS, KP_INTERP], KI, rate=1/self.dt)
+    kp_table = KP_INTERP_PACIFICA if self.pacifica else KP_INTERP
+    self.pid = PIDController([INTERP_SPEEDS, kp_table], KI, rate=1/self.dt)
     self.update_limits()
     self.steering_angle_deadzone_deg = self.torque_params.steeringAngleDeadzoneDeg
     self.lat_accel_request_buffer_len = int(LAT_ACCEL_REQUEST_BUFFER_SECONDS / self.dt)
