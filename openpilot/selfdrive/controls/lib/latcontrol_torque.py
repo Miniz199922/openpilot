@@ -165,7 +165,7 @@ class LatControlTorque(LatControl):
     # Use a beta-style PID with steer_max limits so ACC does not fault.
     if not hasattr(self, "_pid_beta"):
       from openpilot.common.pid import PIDController
-      self._pid_beta = PIDController(1.0, 0.3, k_f=0.0, pos_limit=self.steer_max, neg_limit=-self.steer_max)
+      self._pid_beta = PIDController(1.0, 0.3, pos_limit=self.steer_max, neg_limit=-self.steer_max)
     output_torque = self._pid_beta.update(pid_log.error, speed=CS.vEgo, feedforward=ff, freeze_integrator=freeze)
     pid_log.active = True
     pid_log.p = float(self._pid_beta.p)
