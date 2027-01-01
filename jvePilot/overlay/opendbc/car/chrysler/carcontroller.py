@@ -394,12 +394,6 @@ class CarController(CarControllerBase):
           brake = None
           self._smooth_torque = torque if torque else 0.0
         if self.frame % 2 == 0:
-          # Long log. Writes every frame when long is active.
-          try:
-            with open("/data/media/0/long_log.txt", "a") as f:
-              f.write(f"{v_ego:.2f},{a_ego:.2f},{stopped},{stop_req},{a_target:.2f},{0 if brake is None else brake:.2f},hold\n")
-          except Exception:
-            pass
           can_sends.append(chryslercan.das_3_command(
             self.packer, 2, go_req, torque_req, torque, getattr(self, "_max_gear", None),
             stop_req and not jeep_hold, brake if brake is None or -3.5 <= brake <= 0 else max(-3.5, min(0, brake)),
