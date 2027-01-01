@@ -145,6 +145,9 @@ class LatControlTorque(LatControl):
     if not active:
       return 0.0, 0.0, pid_log
     actual_curvature = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
+    # Deadzone on straight roads. A light tug should not start a correction.
+    if abs(desired_curvature) < 0.0005 and abs(CS.steeringAngleDeg - params.angleOffsetDeg) < 1.5:
+      actual_curvature = desired_curvature
     roll_compensation = params.roll * ACCELERATION_DUE_TO_GRAVITY
     curvature_deadzone = abs(VM.calc_curvature(math.radians(self.steering_angle_deadzone_deg), CS.vEgo, 0.0))
     desired_lateral_accel = desired_curvature * CS.vEgo ** 2
