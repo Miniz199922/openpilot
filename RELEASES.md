@@ -1,6 +1,7 @@
 jvePilot 1.0
 ============
 * Pacifica: beta lateral controller with matching torque conversion.
+* Removed long debug log.
 * Street names: download now resumes after an update or reboot instead of starting over.
 * Long: new brake hold on the Jeep to stop it inching up after a stop.
 
