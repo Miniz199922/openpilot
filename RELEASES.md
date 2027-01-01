@@ -1,6 +1,6 @@
 jvePilot 1.0
 ============
-* Pacifica: lower low-speed steering gains to stop the wobble.
+* Pacifica: beta lateral controller with matching torque conversion.
 * Street names: download now resumes after an update or reboot instead of starting over.
 * Long: new brake hold on the Jeep to stop it inching up after a stop.
 
