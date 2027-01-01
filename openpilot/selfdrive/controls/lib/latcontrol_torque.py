@@ -50,10 +50,6 @@ class LatControlTorque(LatControl):
     # Beta low-speed curvature boost. Pacifica only, to match the old controller.
     self.low_speed_x = [0, 10, 20, 30]
     self.low_speed_y = [15, 13, 10, 5]
-    # Beta used fixed low gains. The current table goes to 250 at low speed and oscillates.
-    if self.pacifica:
-      from openpilot.common.pid import PIDController
-      self.pid_beta = PIDController(1.0, 0.3, k_f=0.0, pos_limit=self.steer_max, neg_limit=-self.steer_max)
     self.torque_from_lateral_accel = CI.torque_from_lateral_accel()
     self.lateral_accel_from_torque = CI.lateral_accel_from_torque()
     self.pid = PIDController([INTERP_SPEEDS, KP_INTERP], KI, rate=1/self.dt)
@@ -160,12 +156,12 @@ class LatControlTorque(LatControl):
     ff = self.torque_from_lateral_accel(gravity_adjusted, self.torque_params)
     ff += get_friction(desired_lateral_accel - actual_lateral_accel, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
     freeze = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
-    output_torque = self.pid_beta.update(pid_log.error, speed=CS.vEgo, feedforward=ff, freeze_integrator=freeze)
+    output_torque = self.pid.update(pid_log.error, speed=CS.vEgo, feedforward=ff, freeze_integrator=freeze)
     pid_log.active = True
-    pid_log.p = float(self.pid_beta.p)
-    pid_log.i = float(self.pid_beta.i)
-    pid_log.d = float(self.pid_beta.d)
-    pid_log.f = float(self.pid_beta.f)
+    pid_log.p = float(self.pid.p)
+    pid_log.i = float(self.pid.i)
+    pid_log.d = float(self.pid.d)
+    pid_log.f = float(self.pid.f)
     pid_log.output = float(-output_torque)
     pid_log.actualLateralAccel = float(actual_lateral_accel)
     pid_log.desiredLateralAccel = float(desired_lateral_accel)
