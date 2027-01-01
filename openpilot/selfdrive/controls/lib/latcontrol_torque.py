@@ -157,7 +157,9 @@ class LatControlTorque(LatControl):
     low_speed_factor = float(np.interp(CS.vEgo, self.low_speed_x, self.low_speed_y)) ** 2
     # The new model curvature is noisier than the beta model. Full boost
     # turns that noise into a tug the Pacifica rack answers with a wobble.
-    low_speed_factor *= float(np.interp(CS.vEgo, [7.0, 12.0, 18.0], [1.0, 0.45, 0.35]))
+    # 27 mph was already calm. Hold that same cut from 20 mph so 22 mph
+    # does not sit above it and keep hunting.
+    low_speed_factor *= float(np.interp(CS.vEgo, [7.0, 9.0, 12.0, 18.0], [1.0, 0.45, 0.45, 0.35]))
     setpoint = desired_lateral_accel + low_speed_factor * desired_curvature
     measurement = actual_lateral_accel + low_speed_factor * actual_curvature
     gravity_adjusted = desired_lateral_accel - roll_compensation
@@ -167,9 +169,9 @@ class LatControlTorque(LatControl):
     torque_from_measurement = measurement / factor
     pid_log.error = float(torque_from_setpoint - torque_from_measurement)
     ff = gravity_adjusted / factor
-    # Friction is a sign flip of about 0.14 torque. At 20-35 mph that is
-    # bigger than the P term for a light tug, so the rack hunts.
-    fric_scale = float(np.interp(CS.vEgo, [8.0, 12.0, 20.0], [1.0, 0.2, 0.35]))
+    # Friction is a sign flip of about 0.14 torque. At 20-25 mph that was
+    # still bigger than the P term. Hold the 27 mph cut from 20 mph up.
+    fric_scale = float(np.interp(CS.vEgo, [8.0, 9.0, 12.0, 20.0], [1.0, 0.2, 0.2, 0.35]))
     ff += fric_scale * get_friction(desired_lateral_accel - actual_lateral_accel, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
     freeze = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
     # Use a beta-style PID with steer_max limits so ACC does not fault.
