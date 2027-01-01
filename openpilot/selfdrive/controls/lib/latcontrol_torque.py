@@ -27,7 +27,7 @@ INTERP_SPEEDS = [1, 1.5, 2.0, 3.0, 5, 7.5, 10, 15, 30]
 KP_INTERP = [250, 120, 65, 30, 11.5, 5.5, 3.5, 2.0, KP]
 # Pacifica: lower low-speed gains so a bump does not start a wobble.
 # Beta used fixed kp=1.0. This keeps the current PID but caps the low end.
-KP_INTERP_PACIFICA = [30, 20, 15, 12, 8, 5, 3.5, 2.0, KP]
+KP_INTERP_PACIFICA = [30, 20, 15, 12, 6, 4, 2.5, 1.5, KP]
 
 LP_FILTER_CUTOFF_HZ = 1.2
 JERK_LOOKAHEAD_SECONDS = 0.19
@@ -146,7 +146,7 @@ class LatControlTorque(LatControl):
       return 0.0, 0.0, pid_log
     actual_curvature = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
     # Deadzone on straight roads. A light tug should not start a correction.
-    if abs(desired_curvature) < 0.0005 and abs(CS.steeringAngleDeg - params.angleOffsetDeg) < 1.5:
+    if abs(desired_curvature) < 0.0005 and abs(CS.steeringAngleDeg - params.angleOffsetDeg) < 2.5:
       actual_curvature = desired_curvature
     roll_compensation = params.roll * ACCELERATION_DUE_TO_GRAVITY
     curvature_deadzone = abs(VM.calc_curvature(math.radians(self.steering_angle_deadzone_deg), CS.vEgo, 0.0))
