@@ -186,9 +186,10 @@ class LatControlTorque(LatControl):
     if not hasattr(self, "_pac_out"):
       self._pac_out = FirstOrderFilter(0.0, 0.05, self.dt)
     output_torque = float(np.clip(self._pac_out.update(output_torque), -self.steer_max, self.steer_max))
-    # Hand jerk under 40 mph. Driver torque starts it, so a bump does not.
+    # Hand jerk under 46 mph. Driver torque starts it, so a bump does not.
+    # 40 to 45 was the only band left, just past the old 40 mph cutoff.
     # Stay off while they hold the wheel, then until it is still, up to 1 s.
-    if CS.vEgo < 18.0 and CS.steeringPressed:
+    if CS.vEgo < 20.6 and CS.steeringPressed:
       self._tug_left = int(round(1.0 / self.dt))
     elif getattr(self, "_tug_left", 0) > 0:
       if abs(float(CS.steeringRateDeg)) < 5.0:

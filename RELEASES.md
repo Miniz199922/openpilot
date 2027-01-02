@@ -1,6 +1,6 @@
 jvePilot 1.0
 ============
-* Pacifica: a hand jerk under 40 mph lets go of the wheel for a moment. A bump does not.
+* Pacifica: a hand jerk under 46 mph lets go of the wheel for a moment, so 40 to 45 does not wobble. A bump does not.
 * Pacifica: less friction and wheel-speed damping from 20-45 mph so a light tug does not wobble.
 * Removed long debug log.
 * Street names: download now resumes after an update or reboot instead of starting over.
