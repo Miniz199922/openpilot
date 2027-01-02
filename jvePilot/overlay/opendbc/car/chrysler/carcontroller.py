@@ -147,24 +147,9 @@ class CarController(CarControllerBase):
     return True
 
   def _has_white_panda(self):
-    """White Panda is spliced into the steering harness. It sends 0x4FF. It is not a USB device."""
-    if getattr(self, "_wp_seen", False):
-      return True
-    if getattr(self, "_wp_frame", -1) == self.frame:
-      return False
-    self._wp_frame = self.frame
-    try:
-      if getattr(self, "_wp_sm", None) is None:
-        self._wp_sm = messaging.SubMaster(["can"])
-      self._wp_sm.update(0)
-      if self._wp_sm.seen["can"]:
-        for msg in self._wp_sm["can"]:
-          if msg.address == 0x4FF:
-            self._wp_seen = True
-            return True
-    except Exception:
-      return False
-    return False
+    """Heard once at start. minSteerSpeed is -0.1 only when 0x4FF was in the fingerprint.
+    Do not listen again. A second check misses it and the Pacifica faults."""
+    return self.CP.minSteerSpeed < 0
 
   def read_target_params(self):
     try:
