@@ -248,13 +248,13 @@ class HudRenderer(Widget):
       color = tint if (i + 1) <= lit else COLORS.DARK_GREY
       rl.draw_ring(center, 54, 72, a0, a0 + seg, 24, color)
 
-    name_size = 32
+    name_size = 40
     text_size = measure_text_cached(self._font_bold, name, name_size)
-    while text_size.x > radius * 1.55 and name_size > 20:
+    while text_size.x > radius * 1.7 and name_size > 22:
       name_size -= 2
       text_size = measure_text_cached(self._font_bold, name, name_size)
     rl.draw_text_ex(
       self._font_bold, name,
-      rl.Vector2(cx - text_size.x / 2, cy - 8),
+      rl.Vector2(cx - text_size.x / 2, cy - 20),
       name_size, 0, COLORS.WHITE,
     )
