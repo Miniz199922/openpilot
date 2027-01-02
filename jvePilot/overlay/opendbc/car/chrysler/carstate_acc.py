@@ -8,7 +8,7 @@ from opendbc.car.interfaces import CarStateBase
 ButtonType = structs.CarState.ButtonEvent.Type
 
 
-def _personality_hold(state, pressed, name):
+def _personality_tap(state, pressed, name):
   """JVE counted the hold and acted at half a second, while the button was still down.
   A tap is only the car's follow distance. Do not keep waiting for a release."""
   prev = getattr(state, name + "_prev", False)
@@ -244,7 +244,7 @@ class CarState(CarStateBase):
     ]
     for sig in ("ACC_Distance_Dec", "ACC_Distance_Inc"):
       try:
-        event = _personality_hold(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, sig)
+        event = _personality_tap(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, sig)
       except Exception:
         continue
       if event is not None:
