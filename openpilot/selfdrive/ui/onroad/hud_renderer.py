@@ -1,6 +1,7 @@
 import raylib_nb as rl
 from dataclasses import dataclass
 from openpilot.common.constants import CV
+from openpilot.selfdrive.ui import UI_BORDER_SIZE
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.navigation.road_name import next_road, road_limit, road_name, road_text_size, start_road_names
 from openpilot.system.ui.lib.application import gui_app, FontWeight
@@ -207,7 +208,7 @@ class HudRenderer(Widget):
     rl.draw_text_ex(self._font_medium, unit_text, unit_pos, FONT_SIZES.speed_unit, 0, COLORS.WHITE_TRANSLUCENT)
 
   def _draw_personality(self, rect: rl.Rectangle) -> None:
-    """Bottom right card, same style as the MAX box. One bar is aggressive, two standard, three relaxed."""
+    """Bottom corner, opposite the face. Same circle size. Three arcs: one aggressive, two standard, three relaxed."""
     cp = ui_state.CP
     if cp is None or not (ui_state.has_longitudinal_control or cp.openpilotLongitudinalControl):
       return
@@ -219,29 +220,35 @@ class HudRenderer(Widget):
     name = labels[personality] if 0 <= personality < 3 else "Standard"
     lit = personality + 1 if 0 <= personality < 3 else 2
 
-    box_w = UI_CONFIG.set_speed_width_metric if ui_state.is_metric else UI_CONFIG.set_speed_width_imperial
-    box_h = UI_CONFIG.set_speed_height - 16
-    x = rect.x + rect.width - box_w - 60
-    y = rect.y + rect.height - box_h - 45
-    card = rl.Rectangle(x, y, box_w, box_h)
-    rl.draw_rectangle_rounded(card, 0.35, 10, COLORS.BLACK_TRANSLUCENT)
-    rl.draw_rectangle_rounded_lines_ex(card, 0.35, 10, 6, COLORS.BORDER_TRANSLUCENT)
+    # Match the face icon: 192px circle, same inset from the corner.
+    radius = 96
+    offset = UI_BORDER_SIZE + radius
+    is_rhd = False
+    try:
+      is_rhd = bool(ui_state.sm["driverMonitoringState"].isRHD)
+    except Exception:
+      pass
+    cx = rect.x + (offset if is_rhd else rect.width - offset)
+    cy = rect.y + rect.height - offset
+    center = rl.Vector2(cx, cy)
+    rl.draw_circle(int(cx), int(cy), radius, COLORS.BLACK_TRANSLUCENT)
+    rl.draw_ring(center, radius - 3, radius, 0, 360, 64, COLORS.BORDER_TRANSLUCENT)
 
-    name_size = 32
+    # Upper arc, left to right. 0 degrees is right and angles go clockwise, so 180 is left and 270 is up.
+    start, span, gap = 200.0, 140.0, 8.0
+    seg = (span - 2 * gap) / 3.0
+    for i in range(3):
+      a0 = start + i * (seg + gap)
+      color = COLORS.WHITE if (i + 1) <= lit else COLORS.DARK_GREY
+      rl.draw_ring(center, 54, 72, a0, a0 + seg, 24, color)
+
+    name_size = 26
     text_size = measure_text_cached(self._font_bold, name, name_size)
-    while text_size.x > box_w - 16 and name_size > 20:
+    while text_size.x > radius * 1.45 and name_size > 16:
       name_size -= 2
       text_size = measure_text_cached(self._font_bold, name, name_size)
     rl.draw_text_ex(
       self._font_bold, name,
-      rl.Vector2(x + (box_w - text_size.x) / 2, y + 22),
+      rl.Vector2(cx - text_size.x / 2, cy + 22),
       name_size, 0, COLORS.WHITE,
     )
-
-    bar_w, bar_h, gap = box_w - 36, 14, 14
-    bars_top = y + box_h - 22 - (3 * bar_h + 2 * gap)
-    for i in range(3):
-      slot = 2 - i
-      by = bars_top + slot * (bar_h + gap)
-      color = COLORS.WHITE if (i + 1) <= lit else COLORS.DARK_GREY
-      rl.draw_rectangle_rounded(rl.Rectangle(x + (box_w - bar_w) / 2, by, bar_w, bar_h), 0.6, 6, color)
