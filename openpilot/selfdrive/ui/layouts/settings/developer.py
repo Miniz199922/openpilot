@@ -172,7 +172,7 @@ class DeveloperLayout(Widget):
     )
     self._acc_on_start_toggle = toggle_item(
       lambda: tr("ACC on at start"),
-      description=lambda: tr("Turns the ACC button on when you start the car. Over 39 mph the wheel will not steer if that button is off."),
+      description=lambda: tr("Turns the ACC button on when you start the car. A white panda is needed to steer under 39 mph. Over 39 mph the wheel will not steer if this is off."),
       initial_state=self._params.get_bool("AccOnStart"),
       callback=self._on_acc_on_start,
     )

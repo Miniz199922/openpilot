@@ -46,7 +46,7 @@ This is the default. Your car's own ACC still handles the gas and brakes, and th
 
 ### ACC on at start
 
-Turns ACC on for you when you start the car. It's on by default. Leave it on if you want the wheel to steer over 39 mph. If you turn it off, the wheel will not steer over 39, because the car wants ACC on for that.
+Turns ACC on for you when you start the car. It's on by default. A white panda is needed to steer under 39 mph. Over 39, leave this on or the wheel will not steer, because the car wants ACC on for that.
 
 ### Brake hold
 

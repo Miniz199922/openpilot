@@ -1,5 +1,6 @@
 jvePilot 1.0
 ============
+* ACC on at start now says a white panda is needed to steer under 39 mph.
 * Hold the closer or wider button for half a second to change personality. Lane keep is not touched. A tap still changes the car's follow distance.
 * ACC on at start now says the wheel will not steer over 39 mph if that button is off.
 * The follow card matches the max speed box. The wider gap button cycles personality the same as the closer one.
