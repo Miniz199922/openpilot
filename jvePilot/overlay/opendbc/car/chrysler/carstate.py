@@ -7,14 +7,18 @@ from opendbc.car.interfaces import CarStateBase
 ButtonType = structs.CarState.ButtonEvent.Type
 
 
-def _personality_tap(state, pressed, name):
-  """A tap of either distance button changes personality. A hold makes the Jeep show lane sense."""
+def _personality_hold(state, pressed, name):
+  """Half a second sets a flag. Nothing is sent on the button bus or to lane keep."""
   prev = getattr(state, name + "_prev", False)
-  event = None
-  if prev and not pressed:
-    event = structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=False)
+  frames = getattr(state, name + "_frames", 0)
+  if pressed:
+    frames = frames + 1 if prev else 1
+    if frames == 50:
+      state._gap_personality = True
+  else:
+    frames = 0
   setattr(state, name + "_prev", bool(pressed))
-  return event
+  setattr(state, name + "_frames", frames)
 
 
 def _alpha_long_on():
@@ -350,11 +354,9 @@ class CarState(CarStateBase):
       pass
     for sig in ("ACC_Distance_Dec", "ACC_Distance_Inc"):
       try:
-        event = _personality_tap(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, sig)
+        _personality_hold(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, sig)
       except Exception:
         continue
-      if event is not None:
-        button_events.append(event)
     ret.buttonEvents = button_events
 
     return ret
@@ -407,11 +409,9 @@ class CarState(CarStateBase):
     button_events = []
     for sig in ("ACC_Distance_Dec", "ACC_Distance_Inc"):
       try:
-        event = _personality_tap(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, "cusw_" + sig)
+        _personality_hold(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, "cusw_" + sig)
       except Exception:
         continue
-      if event is not None:
-        button_events.append(event)
     ret.buttonEvents = button_events
 
     return ret
