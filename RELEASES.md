@@ -1,5 +1,6 @@
 jvePilot 1.0
 ============
+* The follow bars sit lower in the card.
 * The follow card matches the max speed box. The wider gap button cycles personality the same as the closer one.
 * Bottom right shows Aggressive, Standard, or Relaxed. The follow button changes it in chill and in long.
 * Pacifica: a hand jerk under 46 mph lets go of the wheel for a moment, so 40 to 45 does not wobble. A bump does not.
