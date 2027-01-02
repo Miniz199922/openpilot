@@ -330,6 +330,7 @@ class CarState(CarStateBase):
         (structs.CarState.ButtonEvent.Type.decelCruise, "ACC_Decel"),
         (structs.CarState.ButtonEvent.Type.resumeCruise, "ACC_Resume"),
         (structs.CarState.ButtonEvent.Type.cancel, "ACC_Cancel"),
+        (structs.CarState.ButtonEvent.Type.gapAdjustCruise, "ACC_Distance_Dec"),
       ):
         pressed = cp.vl["CRUISE_BUTTONS"][sig] == 1
         prev = getattr(self, f"_prev_{sig}", False)
@@ -338,7 +339,6 @@ class CarState(CarStateBase):
         setattr(self, f"_prev_{sig}", pressed)
     except Exception:
       pass
-    self._follow_buttons(cp)
     ret.buttonEvents = button_events
 
     return ret
@@ -387,34 +387,18 @@ class CarState(CarStateBase):
       ret.rightBlindspot = bool(cp.vl["BSM_RIGHT"]["RIGHT_DETECTED"])
 
     self.lkas_car_model = cp_cam.vl["DAS_6"]["CAR_MODEL"]
-    self._follow_buttons(cp)
+
+    button_events = []
+    try:
+      pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Dec"] == 1
+      if pressed != getattr(self, "_prev_cusw_distance", False):
+        button_events.append(structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=pressed))
+      self._prev_cusw_distance = pressed
+    except Exception:
+      pass
+    ret.buttonEvents = button_events
 
     return ret
-
-  def _follow_buttons(self, cp):
-    """Closer steps toward aggressive. Wider steps toward relaxed."""
-    try:
-      for sig, closer in (("ACC_Distance_Dec", True), ("ACC_Distance_Inc", False)):
-        pressed = cp.vl["CRUISE_BUTTONS"][sig] == 1
-        prev = getattr(self, "_prev_" + sig, False)
-        if prev and not pressed:
-          self._step_follow(closer)
-        setattr(self, "_prev_" + sig, pressed)
-    except Exception:
-      pass
-
-  def _step_follow(self, closer):
-    try:
-      from openpilot.common.params import Params
-      if getattr(self, "_follow_params", None) is None:
-        self._follow_params = Params()
-      cur = self._follow_params.get("LongitudinalPersonality", return_default=True)
-      cur = 1 if cur is None else int(cur)
-      nxt = max(0, cur - 1) if closer else min(2, cur + 1)
-      if nxt != cur:
-        self._follow_params.put("LongitudinalPersonality", nxt)
-    except Exception:
-      pass
 
   @staticmethod
   def get_can_parsers(CP):
