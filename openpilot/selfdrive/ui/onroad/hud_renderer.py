@@ -239,7 +239,7 @@ class HudRenderer(Widget):
     )
 
     bar_w, bar_h, gap = box_w - 36, 14, 14
-    bars_top = y + 78
+    bars_top = y + box_h - 22 - (3 * bar_h + 2 * gap)
     for i in range(3):
       slot = 2 - i
       by = bars_top + slot * (bar_h + gap)
