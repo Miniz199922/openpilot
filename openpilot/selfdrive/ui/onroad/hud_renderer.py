@@ -207,7 +207,7 @@ class HudRenderer(Widget):
     rl.draw_text_ex(self._font_medium, unit_text, unit_pos, FONT_SIZES.speed_unit, 0, COLORS.WHITE_TRANSLUCENT)
 
   def _draw_personality(self, rect: rl.Rectangle) -> None:
-    """Bottom right. One bar is aggressive, two standard, three relaxed."""
+    """Bottom right card, same style as the MAX box. One bar is aggressive, two standard, three relaxed."""
     cp = ui_state.CP
     if cp is None or not (ui_state.has_longitudinal_control or cp.openpilotLongitudinalControl):
       return
@@ -218,12 +218,31 @@ class HudRenderer(Widget):
     labels = ("Aggressive", "Standard", "Relaxed")
     name = labels[personality] if 0 <= personality < 3 else "Standard"
     lit = personality + 1 if 0 <= personality < 3 else 2
-    bar_w, bar_h, gap = 54, 7, 6
-    right = rect.x + rect.width - 48
-    bottom = rect.y + rect.height - 36
+
+    box_w = UI_CONFIG.set_speed_width_imperial + 48
+    box_h = 168
+    x = rect.x + rect.width - box_w - 60
+    y = rect.y + rect.height - box_h - 36
+    card = rl.Rectangle(x, y, box_w, box_h)
+    rl.draw_rectangle_rounded(card, 0.28, 10, COLORS.BLACK_TRANSLUCENT)
+    rl.draw_rectangle_rounded_lines_ex(card, 0.28, 10, 6, COLORS.BORDER_TRANSLUCENT)
+
+    name_size = 36
+    text_size = measure_text_cached(self._font_bold, name, name_size)
+    while text_size.x > box_w - 28 and name_size > 26:
+      name_size -= 2
+      text_size = measure_text_cached(self._font_bold, name, name_size)
+    rl.draw_text_ex(
+      self._font_bold, name,
+      rl.Vector2(x + (box_w - text_size.x) / 2, y + 18),
+      name_size, 0, COLORS.WHITE,
+    )
+
+    bar_w, bar_h, gap = box_w - 48, 16, 12
+    bars_top = y + 72
     for i in range(3):
-      y = bottom - (3 - i) * (bar_h + gap) - 28
-      color = COLORS.WHITE if (3 - i) <= lit else COLORS.DARK_GREY
-      rl.draw_rectangle_rounded(rl.Rectangle(right - bar_w, y, bar_w, bar_h), 0.8, 6, color)
-    text_size = measure_text_cached(self._font_medium, name, 26)
-    rl.draw_text_ex(self._font_medium, name, rl.Vector2(right - text_size.x, bottom - 22), 26, 0, COLORS.WHITE)
+      # Draw from the bottom so one lit bar sits on the lowest row.
+      slot = 2 - i
+      by = bars_top + slot * (bar_h + gap)
+      color = COLORS.WHITE if (i + 1) <= lit else COLORS.DARK_GREY
+      rl.draw_rectangle_rounded(rl.Rectangle(x + (box_w - bar_w) / 2, by, bar_w, bar_h), 0.6, 6, color)
