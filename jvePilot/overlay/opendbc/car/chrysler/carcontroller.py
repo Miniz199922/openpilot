@@ -9,6 +9,19 @@ from openpilot.common.params import Params
 
 GearShifter = structs.CarState.GearShifter
 
+
+def _apply_personality_hold(CS):
+  """Save the personality only. Do not touch the steering message or the button bus."""
+  if not getattr(CS, "_gap_personality", False):
+    return
+  CS._gap_personality = False
+  try:
+    params = Params()
+    current = int(params.get("LongitudinalPersonality", return_default=True))
+    params.put("LongitudinalPersonality", (current - 1) % 3)
+  except Exception:
+    pass
+
 # Same Chrysler brake message. Ram is not included.
 _BRAKE_HOLD_CARS = {
   CAR.JEEP_GRAND_CHEROKEE,
@@ -237,6 +250,7 @@ class CarController(CarControllerBase):
 
   def update(self, CC, CS, now_nanos):
     can_sends = []
+    _apply_personality_hold(CS)
     # Re-read long so turning it on mid-drive takes effect without a restart.
     try:
       if self.frame % 50 == 0:
