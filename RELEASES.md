@@ -1,5 +1,6 @@
 jvePilot 1.0
 ============
+* The follow word is white. The arcs stay red, green, or orange.
 * ACC on at start now says the wheel will not steer over 39 mph if that button is off.
 * The follow card matches the max speed box. The wider gap button cycles personality the same as the closer one.
 * Bottom right shows Aggressive, Standard, or Relaxed. The follow button changes it in chill and in long.
