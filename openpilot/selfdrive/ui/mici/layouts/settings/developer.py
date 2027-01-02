@@ -117,7 +117,7 @@ class DeveloperLayoutMici(NavScroller):
     self._reverse_camera_toggle = BigParamControl("driver camera in reverse", "ReverseCamera",
                                                   description="Shows the driver camera while the car is in reverse. Off keeps the road camera.")
     self._acc_on_start_toggle = BigParamControl("ACC on at start", "AccOnStart",
-                                                description="Presses the ACC button at start until ACC is ready. Off leaves the car alone.")
+                                                description="Turns the ACC button on when you start the car. Over 39 mph the wheel will not steer if that button is off.")
     self._speed_limit_toggle = BigParamControl("speed limit", "SpeedLimit",
                                                description="Shows the posted limit at the top right. Off hides it. Nothing shows until the streets " +
                                                            "are downloaded.")
