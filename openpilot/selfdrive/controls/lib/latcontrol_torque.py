@@ -147,6 +147,7 @@ class LatControlTorque(LatControl):
         self._pac_out.x = 0.0
       if hasattr(self, "_pid_beta"):
         self._pid_beta.reset()
+      self._tug_left = 0
       return 0.0, 0.0, pid_log
     actual_curvature = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
     roll_compensation = params.roll * ACCELERATION_DUE_TO_GRAVITY
@@ -185,6 +186,19 @@ class LatControlTorque(LatControl):
     if not hasattr(self, "_pac_out"):
       self._pac_out = FirstOrderFilter(0.0, 0.05, self.dt)
     output_torque = float(np.clip(self._pac_out.update(output_torque), -self.steer_max, self.steer_max))
+    # Hand jerk under 40 mph. Driver torque starts it, so a bump does not.
+    # Stay off while they hold the wheel, then until it is still, up to 1 s.
+    if CS.vEgo < 18.0 and CS.steeringPressed:
+      self._tug_left = int(round(1.0 / self.dt))
+    elif getattr(self, "_tug_left", 0) > 0:
+      if abs(float(CS.steeringRateDeg)) < 5.0:
+        self._tug_left = 0
+      else:
+        self._tug_left -= 1
+    if getattr(self, "_tug_left", 0) > 0:
+      output_torque = 0.0
+      self._pid_beta.reset()
+      self._pac_out.x = 0.0
     pid_log.active = True
     pid_log.p = float(self._pid_beta.p)
     pid_log.i = float(self._pid_beta.i)
