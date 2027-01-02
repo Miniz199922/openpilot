@@ -217,7 +217,13 @@ class HudRenderer(Widget):
     else:
       personality = int(ui_state.personality_param)
     labels = ("Aggressive", "Standard", "Relaxed")
+    colors = (
+      rl.Color(255, 64, 64, 255),
+      rl.Color(26, 242, 66, 255),
+      rl.Color(255, 149, 0, 255),
+    )
     name = labels[personality] if 0 <= personality < 3 else "Standard"
+    tint = colors[personality] if 0 <= personality < 3 else colors[1]
     lit = personality + 1 if 0 <= personality < 3 else 2
 
     # Match the face icon: 192px circle, same inset from the corner.
@@ -239,16 +245,16 @@ class HudRenderer(Widget):
     seg = (span - 2 * gap) / 3.0
     for i in range(3):
       a0 = start + i * (seg + gap)
-      color = COLORS.WHITE if (i + 1) <= lit else COLORS.DARK_GREY
+      color = tint if (i + 1) <= lit else COLORS.DARK_GREY
       rl.draw_ring(center, 54, 72, a0, a0 + seg, 24, color)
 
-    name_size = 26
+    name_size = 32
     text_size = measure_text_cached(self._font_bold, name, name_size)
-    while text_size.x > radius * 1.45 and name_size > 16:
+    while text_size.x > radius * 1.55 and name_size > 20:
       name_size -= 2
       text_size = measure_text_cached(self._font_bold, name, name_size)
     rl.draw_text_ex(
       self._font_bold, name,
-      rl.Vector2(cx - text_size.x / 2, cy + 22),
-      name_size, 0, COLORS.WHITE,
+      rl.Vector2(cx - text_size.x / 2, cy + 18),
+      name_size, 0, tint,
     )
