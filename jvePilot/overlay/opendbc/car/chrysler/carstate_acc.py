@@ -6,6 +6,24 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
 
 ButtonType = structs.CarState.ButtonEvent.Type
+HOLD_FRAMES = 50
+
+
+def _personality_hold(state, pressed, name):
+  """A tap is the car's follow distance. Holding either button changes personality."""
+  prev = getattr(state, name + "_prev", False)
+  frames = getattr(state, name + "_frames", 0)
+  event = None
+  if pressed:
+    frames = frames + 1 if prev else 1
+  elif prev and frames >= HOLD_FRAMES:
+    event = structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=False)
+    frames = 0
+  else:
+    frames = 0
+  setattr(state, name + "_prev", bool(pressed))
+  setattr(state, name + "_frames", frames)
+  return event
 
 
 class CarState(CarStateBase):
@@ -220,18 +238,18 @@ class CarState(CarStateBase):
         self.lkas_heartbit = None
 
     ret.buttonEvents = [
-      *create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise}),
       *create_button_events(int(self.acc_set_up), int(prev_acc_set_up), {1: ButtonType.accelCruise}),
       *create_button_events(int(self.acc_set_down), int(prev_acc_set_down), {1: ButtonType.decelCruise}),
       *create_button_events(int(self.acc_resume), int(prev_acc_resume), {1: ButtonType.resumeCruise}),
       *create_button_events(int(self.acc_cancel), int(prev_acc_cancel), {1: ButtonType.cancel}),
     ]
-    try:
-      inc = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Inc"]
-      ret.buttonEvents.extend(create_button_events(inc, getattr(self, "_prev_distance_inc", 0), {1: ButtonType.gapAdjustCruise}))
-      self._prev_distance_inc = inc
-    except Exception:
-      pass
+    for sig in ("ACC_Distance_Dec", "ACC_Distance_Inc"):
+      try:
+        event = _personality_hold(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, sig)
+      except Exception:
+        continue
+      if event is not None:
+        ret.buttonEvents.append(event)
 
     return ret
 
