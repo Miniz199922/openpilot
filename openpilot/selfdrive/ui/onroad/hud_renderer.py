@@ -220,7 +220,7 @@ class HudRenderer(Widget):
     lit = personality + 1 if 0 <= personality < 3 else 2
 
     box_w = UI_CONFIG.set_speed_width_metric if ui_state.is_metric else UI_CONFIG.set_speed_width_imperial
-    box_h = UI_CONFIG.set_speed_height - 32
+    box_h = UI_CONFIG.set_speed_height - 16
     x = rect.x + rect.width - box_w - 60
     y = rect.y + rect.height - box_h - 45
     card = rl.Rectangle(x, y, box_w, box_h)
