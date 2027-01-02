@@ -339,6 +339,14 @@ class CarState(CarStateBase):
         setattr(self, f"_prev_{sig}", pressed)
     except Exception:
       pass
+    try:
+      pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Inc"] == 1
+      prev = getattr(self, "_prev_ACC_Distance_Inc", False)
+      if pressed != prev:
+        button_events.append(structs.CarState.ButtonEvent(type=structs.CarState.ButtonEvent.Type.gapAdjustCruise, pressed=pressed))
+      self._prev_ACC_Distance_Inc = pressed
+    except Exception:
+      pass
     ret.buttonEvents = button_events
 
     return ret
@@ -394,6 +402,13 @@ class CarState(CarStateBase):
       if pressed != getattr(self, "_prev_cusw_distance", False):
         button_events.append(structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=pressed))
       self._prev_cusw_distance = pressed
+    except Exception:
+      pass
+    try:
+      pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Inc"] == 1
+      if pressed != getattr(self, "_prev_cusw_distance_inc", False):
+        button_events.append(structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=pressed))
+      self._prev_cusw_distance_inc = pressed
     except Exception:
       pass
     ret.buttonEvents = button_events

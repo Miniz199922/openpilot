@@ -226,6 +226,12 @@ class CarState(CarStateBase):
       *create_button_events(int(self.acc_resume), int(prev_acc_resume), {1: ButtonType.resumeCruise}),
       *create_button_events(int(self.acc_cancel), int(prev_acc_cancel), {1: ButtonType.cancel}),
     ]
+    try:
+      inc = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Inc"]
+      ret.buttonEvents.extend(create_button_events(inc, getattr(self, "_prev_distance_inc", 0), {1: ButtonType.gapAdjustCruise}))
+      self._prev_distance_inc = inc
+    except Exception:
+      pass
 
     return ret
 
