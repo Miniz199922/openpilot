@@ -1,10 +1,28 @@
 from opendbc.can import CANDefine, CANParser
-from opendbc.car import Bus, create_button_events, structs
+from opendbc.car import Bus, structs
 from opendbc.car.chrysler.values import CUSW_CARS, DBC, STEER_THRESHOLD, RAM_CARS, ChryslerFlags
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
 
 ButtonType = structs.CarState.ButtonEvent.Type
+HOLD_FRAMES = 50
+
+
+def _personality_hold(state, pressed, name):
+  """A tap is the car's follow distance. Holding either button changes personality."""
+  prev = getattr(state, name + "_prev", False)
+  frames = getattr(state, name + "_frames", 0)
+  event = None
+  if pressed:
+    frames = frames + 1 if prev else 1
+  elif prev and frames >= HOLD_FRAMES:
+    event = structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=False)
+    frames = 0
+  else:
+    frames = 0
+  setattr(state, name + "_prev", bool(pressed))
+  setattr(state, name + "_frames", frames)
+  return event
 
 
 def _alpha_long_on():
@@ -330,7 +348,6 @@ class CarState(CarStateBase):
         (structs.CarState.ButtonEvent.Type.decelCruise, "ACC_Decel"),
         (structs.CarState.ButtonEvent.Type.resumeCruise, "ACC_Resume"),
         (structs.CarState.ButtonEvent.Type.cancel, "ACC_Cancel"),
-        (structs.CarState.ButtonEvent.Type.gapAdjustCruise, "ACC_Distance_Dec"),
       ):
         pressed = cp.vl["CRUISE_BUTTONS"][sig] == 1
         prev = getattr(self, f"_prev_{sig}", False)
@@ -339,14 +356,13 @@ class CarState(CarStateBase):
         setattr(self, f"_prev_{sig}", pressed)
     except Exception:
       pass
-    try:
-      pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Inc"] == 1
-      prev = getattr(self, "_prev_ACC_Distance_Inc", False)
-      if pressed != prev:
-        button_events.append(structs.CarState.ButtonEvent(type=structs.CarState.ButtonEvent.Type.gapAdjustCruise, pressed=pressed))
-      self._prev_ACC_Distance_Inc = pressed
-    except Exception:
-      pass
+    for sig in ("ACC_Distance_Dec", "ACC_Distance_Inc"):
+      try:
+        event = _personality_hold(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, sig)
+      except Exception:
+        continue
+      if event is not None:
+        button_events.append(event)
     ret.buttonEvents = button_events
 
     return ret
@@ -397,20 +413,13 @@ class CarState(CarStateBase):
     self.lkas_car_model = cp_cam.vl["DAS_6"]["CAR_MODEL"]
 
     button_events = []
-    try:
-      pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Dec"] == 1
-      if pressed != getattr(self, "_prev_cusw_distance", False):
-        button_events.append(structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=pressed))
-      self._prev_cusw_distance = pressed
-    except Exception:
-      pass
-    try:
-      pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Inc"] == 1
-      if pressed != getattr(self, "_prev_cusw_distance_inc", False):
-        button_events.append(structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=pressed))
-      self._prev_cusw_distance_inc = pressed
-    except Exception:
-      pass
+    for sig in ("ACC_Distance_Dec", "ACC_Distance_Inc"):
+      try:
+        event = _personality_hold(self, cp.vl["CRUISE_BUTTONS"][sig] == 1, "cusw_" + sig)
+      except Exception:
+        continue
+      if event is not None:
+        button_events.append(event)
     ret.buttonEvents = button_events
 
     return ret

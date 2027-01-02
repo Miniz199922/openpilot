@@ -255,6 +255,6 @@ class HudRenderer(Widget):
       text_size = measure_text_cached(self._font_bold, name, name_size)
     rl.draw_text_ex(
       self._font_bold, name,
-      rl.Vector2(cx - text_size.x / 2, cy + 18),
+      rl.Vector2(cx - text_size.x / 2, cy - 8),
       name_size, 0, COLORS.WHITE,
     )
