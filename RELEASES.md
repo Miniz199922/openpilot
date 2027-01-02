@@ -1,5 +1,6 @@
 jvePilot 1.0
 ============
+* Bottom right shows Aggressive, Standard, or Relaxed. The follow button changes it in chill and in long.
 * Pacifica: a hand jerk under 46 mph lets go of the wheel for a moment, so 40 to 45 does not wobble. A bump does not.
 * Pacifica: less friction and wheel-speed damping from 20-45 mph so a light tug does not wobble.
 * Removed long debug log.

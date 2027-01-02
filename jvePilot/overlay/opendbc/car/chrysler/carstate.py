@@ -330,6 +330,7 @@ class CarState(CarStateBase):
         (structs.CarState.ButtonEvent.Type.decelCruise, "ACC_Decel"),
         (structs.CarState.ButtonEvent.Type.resumeCruise, "ACC_Resume"),
         (structs.CarState.ButtonEvent.Type.cancel, "ACC_Cancel"),
+        (structs.CarState.ButtonEvent.Type.gapAdjustCruise, "ACC_Distance_Dec"),
       ):
         pressed = cp.vl["CRUISE_BUTTONS"][sig] == 1
         prev = getattr(self, f"_prev_{sig}", False)
@@ -386,6 +387,16 @@ class CarState(CarStateBase):
       ret.rightBlindspot = bool(cp.vl["BSM_RIGHT"]["RIGHT_DETECTED"])
 
     self.lkas_car_model = cp_cam.vl["DAS_6"]["CAR_MODEL"]
+
+    button_events = []
+    try:
+      pressed = cp.vl["CRUISE_BUTTONS"]["ACC_Distance_Dec"] == 1
+      if pressed != getattr(self, "_prev_cusw_distance", False):
+        button_events.append(structs.CarState.ButtonEvent(type=ButtonType.gapAdjustCruise, pressed=pressed))
+      self._prev_cusw_distance = pressed
+    except Exception:
+      pass
+    ret.buttonEvents = button_events
 
     return ret
 
