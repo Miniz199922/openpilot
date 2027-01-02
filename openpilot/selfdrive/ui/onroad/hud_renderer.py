@@ -219,29 +219,28 @@ class HudRenderer(Widget):
     name = labels[personality] if 0 <= personality < 3 else "Standard"
     lit = personality + 1 if 0 <= personality < 3 else 2
 
-    box_w = UI_CONFIG.set_speed_width_imperial + 48
-    box_h = 168
+    box_w = UI_CONFIG.set_speed_width_metric if ui_state.is_metric else UI_CONFIG.set_speed_width_imperial
+    box_h = UI_CONFIG.set_speed_height
     x = rect.x + rect.width - box_w - 60
-    y = rect.y + rect.height - box_h - 36
+    y = rect.y + rect.height - box_h - 45
     card = rl.Rectangle(x, y, box_w, box_h)
-    rl.draw_rectangle_rounded(card, 0.28, 10, COLORS.BLACK_TRANSLUCENT)
-    rl.draw_rectangle_rounded_lines_ex(card, 0.28, 10, 6, COLORS.BORDER_TRANSLUCENT)
+    rl.draw_rectangle_rounded(card, 0.35, 10, COLORS.BLACK_TRANSLUCENT)
+    rl.draw_rectangle_rounded_lines_ex(card, 0.35, 10, 6, COLORS.BORDER_TRANSLUCENT)
 
-    name_size = 36
+    name_size = 32
     text_size = measure_text_cached(self._font_bold, name, name_size)
-    while text_size.x > box_w - 28 and name_size > 26:
+    while text_size.x > box_w - 16 and name_size > 20:
       name_size -= 2
       text_size = measure_text_cached(self._font_bold, name, name_size)
     rl.draw_text_ex(
       self._font_bold, name,
-      rl.Vector2(x + (box_w - text_size.x) / 2, y + 18),
+      rl.Vector2(x + (box_w - text_size.x) / 2, y + 22),
       name_size, 0, COLORS.WHITE,
     )
 
-    bar_w, bar_h, gap = box_w - 48, 16, 12
-    bars_top = y + 72
+    bar_w, bar_h, gap = box_w - 36, 14, 14
+    bars_top = y + 78
     for i in range(3):
-      # Draw from the bottom so one lit bar sits on the lowest row.
       slot = 2 - i
       by = bars_top + slot * (bar_h + gap)
       color = COLORS.WHITE if (i + 1) <= lit else COLORS.DARK_GREY

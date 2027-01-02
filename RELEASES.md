@@ -1,6 +1,6 @@
 jvePilot 1.0
 ============
-* The follow card in the bottom right is bigger, same style as the max speed box.
+* The follow card matches the max speed box. The closer button tightens the gap, the wider button opens it.
 * Bottom right shows Aggressive, Standard, or Relaxed. The follow button changes it in chill and in long.
 * Pacifica: a hand jerk under 46 mph lets go of the wheel for a moment, so 40 to 45 does not wobble. A bump does not.
 * Pacifica: less friction and wheel-speed damping from 20-45 mph so a light tug does not wobble.
