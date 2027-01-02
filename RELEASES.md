@@ -1,6 +1,6 @@
 jvePilot 1.0
 ============
-* A tap of the closer or wider button changes personality. Do not hold it. Holding it makes the Jeep show a lane-sense error. The follow word is larger and higher.
+* Hold the closer or wider button for half a second. Personality changes then, so you can let go. A tap still changes the car's follow distance. The follow word is a little lower.
 * ACC on at start now says the wheel will not steer over 39 mph if that button is off.
 * The follow card matches the max speed box. The wider gap button cycles personality the same as the closer one.
 * Bottom right shows Aggressive, Standard, or Relaxed. The follow button changes it in chill and in long.
