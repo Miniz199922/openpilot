@@ -107,6 +107,7 @@ class HudRenderer(Widget):
     self._draw_speed_limit(rect)
     self._draw_current_speed(rect)
     self._draw_road_name(rect)
+    self._draw_personality(rect)
 
   def _draw_road_name(self, rect: rl.Rectangle) -> None:
     name = road_name()
@@ -204,3 +205,25 @@ class HudRenderer(Widget):
     unit_text_size = measure_text_cached(self._font_medium, unit_text, FONT_SIZES.speed_unit)
     unit_pos = rl.Vector2(rect.x + rect.width / 2 - unit_text_size.x / 2, 290 - unit_text_size.y / 2)
     rl.draw_text_ex(self._font_medium, unit_text, unit_pos, FONT_SIZES.speed_unit, 0, COLORS.WHITE_TRANSLUCENT)
+
+  def _draw_personality(self, rect: rl.Rectangle) -> None:
+    """Bottom right. One bar is aggressive, two standard, three relaxed."""
+    cp = ui_state.CP
+    if cp is None or not (ui_state.has_longitudinal_control or cp.openpilotLongitudinalControl):
+      return
+    if ui_state.started and ui_state.received_since_started("selfdriveState"):
+      personality = int(ui_state.sm["selfdriveState"].personality.raw)
+    else:
+      personality = int(ui_state.personality_param)
+    labels = ("Aggressive", "Standard", "Relaxed")
+    name = labels[personality] if 0 <= personality < 3 else "Standard"
+    lit = personality + 1 if 0 <= personality < 3 else 2
+    bar_w, bar_h, gap = 54, 7, 6
+    right = rect.x + rect.width - 48
+    bottom = rect.y + rect.height - 36
+    for i in range(3):
+      y = bottom - (3 - i) * (bar_h + gap) - 28
+      color = COLORS.WHITE if (3 - i) <= lit else COLORS.DARK_GREY
+      rl.draw_rectangle_rounded(rl.Rectangle(right - bar_w, y, bar_w, bar_h), 0.8, 6, color)
+    text_size = measure_text_cached(self._font_medium, name, 26)
+    rl.draw_text_ex(self._font_medium, name, rl.Vector2(right - text_size.x, bottom - 22), 26, 0, COLORS.WHITE)
