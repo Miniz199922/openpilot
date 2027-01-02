@@ -26,7 +26,7 @@ On a comma 4, tap the screen to get to the home screen, tap the left side to ope
 
 ### Turning steering off
 
-Hit the lane keep (LKAS) button on your dash and the comma stops steering. Hit it again to turn it back on. It remembers what you picked, even after you shut the car off. This is for Jeep and Pacifica, and it doesn't do anything when Long is on.
+Hit the lane keep (LKAS) button on your dash and the comma stops steering. Hit it again to turn it back on. It remembers what you picked, even after you shut the car off. This is for Jeep and Pacifica, and it works the same with Long on. It only turns the comma's steering off. It does not turn your car's ACC off.
 
 ### White Panda
 
@@ -42,11 +42,11 @@ This is the default. Your car's own ACC still handles the gas and brakes, and th
 - **Tap** set + or set - to jump 5 mph, to the next round number. So 31 goes to 35.
 - **Hold** it to move 1 mph at a time.
 - **Resume** brings back the last speed you had set.
-- The driving personality (aggressive, standard, relaxed) changes how hard it picks speed back up. You can switch it in settings or with the follow distance button on the wheel.
+- **Personality.** Bottom right shows Aggressive, Standard, or Relaxed. That's how hard it picks speed back up. Aggressive is the fastest, Relaxed is the slowest. Hold the closer or wider button on the wheel for about half a second, then let go. A quick tap still just changes how far back the car follows.
 
 ### ACC on at start
 
-Turns ACC on for you when you start the car. It's on by default. Turn it off if you'd rather do it yourself.
+Turns ACC on for you when you start the car. It's on by default. Leave it on if you want the wheel to steer over 39 mph. If you turn it off, the wheel will not steer over 39, because the car wants ACC on for that.
 
 ### Brake hold
 
@@ -79,10 +79,11 @@ If you turn ACC on while Long is enabled, you'll just get your car's regular ACC
 
 Got a White Panda? It'll still steer without you hitting set once you're over about 4 mph.
 
-The driving personality setting (aggressive, standard, relaxed) changes how much room it leaves behind the car in front. At low speeds the view zooms out so you can see your hood.
+The same personality circle works here. Aggressive picks up faster and follows closer. Relaxed is slower and leaves more room. Hold the closer or wider button for about half a second to switch it, then let go. A quick tap still only changes the car's follow distance. At low speeds the view zooms out so you can see your hood.
 
 ## On the screen
 
+- **Personality.** Bottom right circle. Aggressive, Standard, or Relaxed. The arcs are colored, the word is white. Hold the closer or wider button for about half a second to change it. Works in chill and in Long.
 - **Green Traffic Light Alert (Beta).** You're sitting at a light with nobody in front of you, it turns green, and you get a chime. It only goes off once per stop. Off by default.
 - **Driver camera in reverse.** Shows the camera facing you while you're in reverse. Off by default.
 - **Blind spot line (3X only).** If someone's in your blind spot, a red line shows up next to the path on that side.
