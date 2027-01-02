@@ -256,5 +256,5 @@ class HudRenderer(Widget):
     rl.draw_text_ex(
       self._font_bold, name,
       rl.Vector2(cx - text_size.x / 2, cy + 18),
-      name_size, 0, tint,
+      name_size, 0, COLORS.WHITE,
     )
